@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -75,6 +75,15 @@ jobs:
           godot --headless --path . --install-android-build-template --export-debug "Android" build/wings-godot-ny.apk
           ls -la build
           test -f build/wings-godot-ny.apk
+
+      - name: Check the APK has the BLE plugin and the level
+        run: |
+          cd build && mkdir -p x && cd x && unzip -q -o ../wings-godot-ny.apk
+          echo "BLE plugin classes:"; cat classes*.dex | grep -a -c 'com/pedalpower/cadenceble/CadenceBLE'
+          echo "Bluetooth permissions:"; grep -a -c 'BLUETOOTH_CONNECT' AndroidManifest.xml
+          echo "Level data:"; grep -a -l -r 'newyork_prims.bin' assets | head -3
+          cat classes*.dex | grep -a -q 'com/pedalpower/cadenceble/CadenceBLE'
+          grep -a -q -r 'newyork_prims.bin' assets
 
       - uses: actions/upload-artifact@v4
         with:
