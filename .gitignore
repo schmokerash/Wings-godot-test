@@ -1,0 +1,9 @@
+# Godot
+.godot/
+/android/build/
+/build/
+*.tmp
+# Android plugin build output
+/android/plugin/build/
+/android/plugin/.gradle/
+/addons/cadence_ble/bin/*.aar

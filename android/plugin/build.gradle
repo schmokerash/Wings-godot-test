@@ -1,0 +1,23 @@
+// Godot Android plugin (v2) for Bluetooth LE cycling cadence sensors.
+// Built in CI against the godot-lib AAR from the installed Android build template:
+//   ../build/gradlew -p android/plugin assembleRelease -PgodotLib=<path to godot-lib.template_release.aar>
+plugins {
+    id 'com.android.library' version '8.13.2'
+}
+
+android {
+    namespace 'com.pedalpower.cadenceble'
+    compileSdk 36
+    defaultConfig {
+        minSdk 24
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    def lib = project.findProperty('godotLib') ?: '../build/libs/release/godot-lib.template_release.aar'
+    compileOnly files(lib)
+}

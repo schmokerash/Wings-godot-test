@@ -1,0 +1,82 @@
+name: Build Android APK
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_TAG: "4.8-stable"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Cache Godot and export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_TAG }}
+
+      - name: Download Godot ${{ env.GODOT_TAG }}
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-dl && cd ~/godot-dl
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_TAG}
+          curl -sSL -o godot.zip "$base/Godot_v${GODOT_TAG}_linux.x86_64.zip"
+          curl -sSL -o templates.tpz "$base/Godot_v${GODOT_TAG}_export_templates.tpz"
+          unzip -q godot.zip && mv Godot_v${GODOT_TAG}_linux.x86_64 godot && rm godot.zip
+
+      - name: Install Godot, templates and editor settings
+        run: |
+          mkdir -p ~/.local/bin && ln -sf ~/godot-dl/godot ~/.local/bin/godot
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$T" /tmp/tpl
+          unzip -q -o ~/godot-dl/templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates/* "$T"/
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-${GODOT_VERSION}.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          EOF
+          # the Android build template's godot-lib, to compile the BLE plugin against
+          mkdir -p /tmp/android_src && unzip -q -o "$T/android_source.zip" -d /tmp/android_src
+
+      - name: Build the CadenceBLE plugin (AAR)
+        run: |
+          chmod +x /tmp/android_src/gradlew
+          /tmp/android_src/gradlew -p android/plugin assembleRelease --no-daemon \
+            -PgodotLib=/tmp/android_src/libs/release/godot-lib.template_release.aar
+          mkdir -p addons/cadence_ble/bin
+          cp android/plugin/build/outputs/aar/*-release.aar addons/cadence_ble/bin/cadenceble-release.aar
+          ls -la addons/cadence_ble/bin
+
+      - name: Import project
+        run: godot --headless --path . --import || true
+
+      - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build
+          godot --headless --path . --install-android-build-template --export-debug "Android" build/wings-godot-ny.apk
+          ls -la build
+          test -f build/wings-godot-ny.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wings-godot-ny-debug-apk
+          path: build/wings-godot-ny.apk
