@@ -80,7 +80,9 @@ jobs:
         run: |
           cd build && mkdir -p x && cd x && unzip -q -o ../wings-godot-ny.apk
           echo "BLE plugin classes:"; cat classes*.dex | grep -a -c 'com/pedalpower/cadenceble/CadenceBLE'
-          echo "Bluetooth permissions:"; grep -a -c 'BLUETOOTH_CONNECT' AndroidManifest.xml
+          echo "Bluetooth permissions and plugin entry (binary manifest, UTF-16 strings):"
+          strings -e l AndroidManifest.xml | grep -E 'BLUETOOTH_(SCAN|CONNECT)|plugin.v2.CadenceBLE'
+          strings -e l AndroidManifest.xml | grep -q 'org.godotengine.plugin.v2.CadenceBLE'
           echo "Level data:"; grep -a -l -r 'newyork_prims.bin' assets | head -3
           cat classes*.dex | grep -a -q 'com/pedalpower/cadenceble/CadenceBLE'
           grep -a -q -r 'newyork_prims.bin' assets
