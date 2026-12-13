@@ -6,6 +6,6 @@ set -euo pipefail
 HD="${1:?path to asas-de-pedal-hd}"
 OUT="$(cd "$(dirname "$0")/.." && pwd)/assets/models"
 mkdir -p "$OUT"
-for m in liberty ellis clinton woolworth gbr_meshy queensboro libelula pilot; do
+for m in liberty ellis clinton woolworth gbr_meshy queensboro libelula pilot corvo_bust; do
   npx --yes @gltf-transform/cli dequantize "$HD/models/$m.glb" "$OUT/$m.glb"
 done

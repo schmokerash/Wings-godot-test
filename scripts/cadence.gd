@@ -12,8 +12,14 @@ const SETTINGS := "user://settings.cfg"
 var low := 50.0           # cadence at the bottom of the sky
 var high := 110.0         # cadence at the top of the sky
 var minutes := 10
+var sprint := 100.0       # HIIT sprint target
+var recover := 65.0       # HIIT recovery target
+var mission_mins := 10    # story & campaign flight length
+var film := "tinted"      # colour, tinted, silent
+var grain := true
 var gfx := "hd"           # "hd" or "fast"
 var music := true
+var sound := true
 var last_address := ""
 var last_name := ""
 
@@ -76,6 +82,14 @@ func disconnect_sensor() -> void:
 	save_settings()
 
 
+## Keep the cadence settings consistent, as the HD settings screen does.
+func clamp_settings() -> void:
+	low = clampf(low, 20, 100)
+	high = clampf(high, low + 30, 160)
+	sprint = clampf(sprint, low + 10, high - 5)
+	recover = clampf(recover, low + 5, sprint - 15)
+
+
 func adjust_sim(delta: float) -> void:
 	sim = clampf(sim + delta, 0.0, 150.0)
 
@@ -131,8 +145,14 @@ func load_settings() -> void:
 	low = c.get_value("ride", "low", low)
 	high = c.get_value("ride", "high", high)
 	minutes = c.get_value("ride", "minutes", minutes)
+	sprint = c.get_value("ride", "sprint", sprint)
+	recover = c.get_value("ride", "recover", recover)
+	mission_mins = c.get_value("ride", "mission_mins", mission_mins)
+	film = c.get_value("video", "film", film)
+	grain = c.get_value("video", "grain", grain)
 	gfx = c.get_value("video", "gfx", gfx)
 	music = c.get_value("audio", "music", music)
+	sound = c.get_value("audio", "sound", sound)
 	last_address = c.get_value("sensor", "address", "")
 	last_name = c.get_value("sensor", "name", "")
 
@@ -142,8 +162,14 @@ func save_settings() -> void:
 	c.set_value("ride", "low", low)
 	c.set_value("ride", "high", high)
 	c.set_value("ride", "minutes", minutes)
+	c.set_value("ride", "sprint", sprint)
+	c.set_value("ride", "recover", recover)
+	c.set_value("ride", "mission_mins", mission_mins)
+	c.set_value("video", "film", film)
+	c.set_value("video", "grain", grain)
 	c.set_value("video", "gfx", gfx)
 	c.set_value("audio", "music", music)
+	c.set_value("audio", "sound", sound)
 	c.set_value("sensor", "address", last_address)
 	c.set_value("sensor", "name", last_name)
 	c.save(SETTINGS)

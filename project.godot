@@ -15,6 +15,7 @@ config/icon="res://icon.png"
 [autoload]
 
 Cadence="*res://scripts/cadence.gd"
+Save="*res://scripts/save_data.gd"
 
 [display]
 

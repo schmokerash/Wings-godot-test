@@ -21,6 +21,9 @@ var bridges: Array = []
 var top_alt := 0.0
 
 var hd := true
+var heights: PackedFloat32Array   # terrain grid, row-major nz x nx
+var _tnx := 0
+var _tnz := 0
 var sun: DirectionalLight3D
 var env: Environment
 var water: MeshInstance3D
@@ -67,6 +70,59 @@ func base_at(d: float) -> float:
 	var f := wrap_d(d) / step
 	var i := int(f) % ns
 	return lerpf(rb[i], rb[(i + 1) % ns], f - floorf(f))
+
+
+## Terrain height at (x, z), bilinear over the baked grid (water bed is below 0).
+func ground(x: float, z: float) -> float:
+	var t: Dictionary = info.terrain
+	var fx := clampf((x - float(t.x0)) / float(t.dx), 0.0, _tnx - 1.001)
+	var fz := clampf((z - float(t.z0)) / float(t.dz), 0.0, _tnz - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var u := fx - i
+	var v := fz - j
+	var a := heights[j * _tnx + i]
+	var b := heights[j * _tnx + i + 1]
+	var c := heights[(j + 1) * _tnx + i]
+	var d := heights[(j + 1) * _tnx + i + 1]
+	return lerpf(lerpf(a, b, u), lerpf(c, d, u), v)
+
+
+func ground_at_d(d: float) -> float:
+	var p := path_at(d)
+	return ground(p.x, p.y)
+
+
+## A flight about as long as asked, ending where the loop runs low over water so the landing is a
+## gentle splash-down (HD REAL.mins, minus the field and strip checks the bigger maps need).
+func flight_minutes(mins: float, d0: float) -> float:
+	var speed := 34.0
+	var tg := mins * 60.0 * speed
+	var bd := tg
+	var bs := 1e9
+	var d := tg * 0.6
+	while d <= tg * 1.5:
+		var e := d0 + d
+		var g := ground_at_d(e + 20)
+		var g2 := ground_at_d(e - 120)
+		var g3 := ground_at_d(e + 200)
+		var sc := (base_at(e) - maxf(0, g)) + (base_at(e - 120) - maxf(0, g2)) * 0.5 + absf(maxf(0, g3) - maxf(0, g)) * 0.8 \
+			+ (0.0 if g < -1 else 60.0) + absf(d - tg) * 0.03
+		if sc < bs:
+			var dv := 0.0
+			var o := 0.0
+			while o <= 340:
+				var gg := ground_at_d(e + 20 + o)
+				if maxf(0, g) > 0.6 or gg > 0.6:
+					dv = maxf(dv, absf(maxf(0, gg) - maxf(0, g)))
+				o += 40
+			if dv > 1.6:
+				sc += 5000
+			if sc < bs:
+				bs = sc
+				bd = d
+		d += 15
+	return bd / speed / 60.0
 
 
 # ---------------------------------------------------------------- building
@@ -146,6 +202,11 @@ func _build_terrain() -> void:
 	var n := nx * nz
 	var bytes := FileAccess.get_file_as_bytes(DATA_DIR + info.city + "_terrain.bin")
 	var pos := bytes.slice(0, n * 12).to_vector3_array()
+	heights.resize(n)
+	for i in n:
+		heights[i] = pos[i].y
+	_tnx = nx
+	_tnz = nz
 	var nrm := bytes.slice(n * 12, n * 24).to_vector3_array()
 	var col := bytes.slice(n * 24, n * 40).to_color_array()
 

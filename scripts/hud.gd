@@ -26,6 +26,10 @@ var sensor_status: Label
 var device_list: VBoxContainer
 var disconnect_b: Button
 var results_grid: GridContainer
+var results_head: Label
+var results_sub: Label
+var results_stars: Label
+var free_def := {"mode": "normal", "mins": 10, "preset": "30/30", "sky": "day"}
 
 
 
@@ -166,14 +170,37 @@ func _build_menu() -> void:
 	g.add_theme_constant_override("h_separation", 16)
 	g.add_theme_constant_override("v_separation", 8)
 	v.add_child(g)
+	free_def.mins = Cadence.minutes
+	g.add_child(_label("Mode", 13))
+	var mo := OptionButton.new()
+	var modes := ["normal", "hill", "hiit", "chase"]
+	for m in modes:
+		mo.add_item(Session.MODE_NAMES[m])
+	g.add_child(mo)
 	g.add_child(_label("Flight length", 13))
 	var ob := OptionButton.new()
 	var mins := [5, 10, 15, 20, 30, 45]
 	for m in mins:
 		ob.add_item("%d min" % m)
 	ob.selected = maxi(0, mins.find(Cadence.minutes))
-	ob.item_selected.connect(func(i: int): Cadence.minutes = mins[i]; Cadence.save_settings())
+	ob.item_selected.connect(func(i: int): Cadence.minutes = mins[i]; free_def.mins = mins[i]; Cadence.save_settings())
 	g.add_child(ob)
+	var hl := _label("Intervals", 13)
+	g.add_child(hl)
+	var hb2 := OptionButton.new()
+	var presets := Session.HIIT.keys()
+	for k in presets:
+		hb2.add_item(Session.HIIT[k].label)
+	hb2.selected = presets.find(free_def.preset)
+	hb2.item_selected.connect(func(i: int): free_def.preset = presets[i])
+	g.add_child(hb2)
+	var sync := func():
+		var hiit: bool = free_def.mode == "hiit"
+		hl.visible = hiit
+		hb2.visible = hiit
+		ob.disabled = hiit
+	mo.item_selected.connect(func(i: int): free_def.mode = modes[i]; sync.call())
+	sync.call()
 	g.add_child(_label("Low cadence (bottom of sky)", 13))
 	g.add_child(_spin(Cadence.low, 30, 90, func(x: float): Cadence.low = x))
 	g.add_child(_label("High cadence (top of sky)", 13))
@@ -296,14 +323,23 @@ func _build_results() -> void:
 	results.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	results.offset_left = -220
 	results.offset_right = 220
-	results.offset_top = -200
-	results.offset_bottom = 200
+	results.offset_top = -205
+	results.offset_bottom = 205
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	results.add_child(v)
-	var t := _label("Flight complete · Nova York", 20)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
+	results_head = _label("", 18)
+	results_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	results_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	results_head.add_theme_font_override("font", WOB.font("deco"))
+	v.add_child(results_head)
+	results_sub = _label("", 12, Color("#6a5a48"))
+	results_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	results_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(results_sub)
+	results_stars = _label("", 26, Color("#8a5a10"))
+	results_stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(results_stars)
 	v.add_child(HSeparator.new())
 	results_grid = GridContainer.new()
 	results_grid.columns = 2
@@ -340,7 +376,10 @@ func show_pause(on: bool) -> void:
 	pause_panel.visible = on
 
 
-func show_results(rows: Array) -> void:
+func show_results(rows: Array, head: Array = ["", ""], stars := 0) -> void:
+	results_head.text = head[0]
+	results_sub.text = head[1]
+	results_stars.text = "★".repeat(stars) + "☆".repeat(3 - stars)
 	for c in results_grid.get_children():
 		c.queue_free()
 	for r in rows:

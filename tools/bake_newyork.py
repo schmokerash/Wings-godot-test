@@ -635,7 +635,9 @@ def main():
         f.write(pos.tobytes()); f.write(nrm.astype('<f4').tobytes()); f.write(col.tobytes())
 
     level = {
-        'city': KEY, 'name': 'Nova York', 'region': 'Estados Unidos',
+        'city': KEY, 'name': 'Nova York', 'region': 'Estados Unidos', 'deck': True,
+        # postcards: the city's first three named landmarks, with the HD CARD_SWAP applied
+        'cards': ['Estátua da Liberdade', 'Brooklyn Bridge', 'Ellis Island'],
         'geo': {k: GEO[k] for k in ('X0', 'Z0', 'RES', 'W', 'H', 'LON0', 'LAT0', 'KX', 'KZ')},
         'step': STEP, 'len': LEN, 'start': 60,
         'route_x': [round(float(v), 2) for v in RX], 'route_z': [round(float(v), 2) for v in RZ],

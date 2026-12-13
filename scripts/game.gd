@@ -1,29 +1,33 @@
 extends Node3D
-## Wings over Brasil — Godot test level: one flight over Nova York.
-## The flight model, ring schedule and scoring are ported from the HD edition's game.html.
+## Wings over Brasil (Godot). The frame loop, flight model, rings, postcards, the chase and the
+## camera, ported from the HD edition's game.html frame(); sessions are built by Session.
 
-# ---------------------------------------------------------------- tuning (same numbers as the HD game)
-const SPEED := 34.0          # metres per second along the loop
-const RING_DT := 2.6         # seconds between rings
+const SPEED := Session.SPEED
+const HIT_TOL := Session.HIT_TOL
+const PERFECT := Session.PERFECT
+const CARD_TOL := Session.CARD_TOL
+const ALT_MIN := Session.ALT_MIN
+const ALT_MAX := Session.ALT_MAX
+const ALT_SPAN := Session.ALT_SPAN
+const WIND_RPM := Session.WIND_RPM
 const RING_R := 5.5
-const HIT_TOL := 4.9         # metres of altitude error that still threads a ring
-const PERFECT := 1.6
-const ALT_LO := 12.0
-const ALT_SPAN := 50.0
-const ALT_MIN := 9.0
-const ALT_MAX := 68.0
-const G_ALT0 := 3.9          # sitting on the water at the start (a coast city: deck + 1.9)
 
 var level: Level
 var plane: Node3D
-var prop_disc: MeshInstance3D
+var corvo: Node3D
 var camera: Camera3D
 var hud: Hud
 var ring_root: Node3D
 var ring_mesh: TorusMesh
 var ring_mat: StandardMaterial3D
-var ring_hit_mat: StandardMaterial3D
 var ring_miss_mat: StandardMaterial3D
+var card_mesh: TorusMesh
+var card_mat_new: StandardMaterial3D
+var card_mat_old: StandardMaterial3D
+var stamp_new: Texture2D
+var stamp_old: Texture2D
+var puffs: Array = []
+var puff_i := 0
 
 var music: AudioStreamPlayer
 var engine: AudioStreamPlayer
@@ -31,11 +35,14 @@ var sfx := {}
 var playlist: Array = []
 var track_i := 0
 
-var state := "menu"          # menu, countdown, flying, paused, landing, results
-var S: Dictionary = {}       # the current session (flight)
+var state := "menu"          # menu, countdown, flying, paused, finishing, results
+var S: Session
 var rpm := 0.0               # smoothed cadence
 var demo_t := 0.0
-var countdown := 0.0
+var cd_t := 0.0
+var cd_n := 0
+var prop_spin := 0.0
+var auto_pilot := false     # testing aid: pedal to the target cadence
 
 
 func _ready() -> void:
@@ -53,8 +60,12 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 
-	plane = _make_plane()
+	plane = _make_biplane(false)
 	add_child(plane)
+	corvo = _make_biplane(true)
+	corvo.visible = false
+	add_child(corvo)
+	_make_puffs()
 
 	ring_root = Node3D.new()
 	add_child(ring_root)
@@ -64,19 +75,30 @@ func _ready() -> void:
 	ring_mesh.rings = 28
 	ring_mesh.ring_segments = 8
 	ring_mat = StandardMaterial3D.new()
-	ring_mat.albedo_color = Color("#e8b838")
-	ring_mat.metallic = 0.7
-	ring_mat.roughness = 0.3
+	ring_mat.albedo_color = Color("#f0c050")
+	ring_mat.metallic = 1.0
+	ring_mat.roughness = 0.22
 	ring_mat.emission_enabled = true
-	ring_mat.emission = Color("#ffc850")
-	ring_mat.emission_energy_multiplier = 1.2
-	ring_hit_mat = StandardMaterial3D.new()
-	ring_hit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring_hit_mat.albedo_color = Color(1.0, 0.95, 0.75, 1.0)
-	ring_hit_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.emission = Color("#6a4208")
+	ring_mat.emission_energy_multiplier = 0.6
 	ring_miss_mat = StandardMaterial3D.new()
-	ring_miss_mat.albedo_color = Color(0.45, 0.45, 0.5, 0.45)
+	ring_miss_mat.albedo_color = Color(0.54, 0.5, 0.44, 0.5)
 	ring_miss_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	card_mesh = TorusMesh.new()
+	card_mesh.inner_radius = 3.6 - 0.42
+	card_mesh.outer_radius = 3.6 + 0.42
+	card_mesh.rings = 24
+	card_mesh.ring_segments = 8
+	card_mat_new = StandardMaterial3D.new()
+	card_mat_new.albedo_color = Color("#3fb0a8")
+	card_mat_new.emission_enabled = true
+	card_mat_new.emission = Color("#0e4a44")
+	card_mat_old = StandardMaterial3D.new()
+	card_mat_old.albedo_color = Color("#b8b0a0")
+	card_mat_old.emission_enabled = true
+	card_mat_old.emission = Color("#2a2418")
+	stamp_new = _stamp_texture(true, Color("#1f6a64"))
+	stamp_old = _stamp_texture(false, Color("#6a604c"))
 
 	_make_audio()
 
@@ -89,12 +111,12 @@ func _ready() -> void:
 	hud.quality_changed.connect(func(high: bool): level.set_quality(high))
 	hud.music_toggled.connect(_on_music_toggled)
 
-	_new_session(true)
+	S = Session.new(level, {"city": "newyork", "demo": true})
 	hud.show_menu()
 	_debug_args()
 
 
-## Testing aid: godot --path . -- --shot=user://a.png --fly --at=120 --wait=4
+## Testing aid: godot --path . -- --shot=user://a.png --fly --mode=chase --at=120 --wait=4
 ## (--fly starts a flight with simulated cadence, --at jumps that many seconds in)
 func _debug_args() -> void:
 	var a := {}
@@ -102,12 +124,22 @@ func _debug_args() -> void:
 		var kv := s.trim_prefix("--").split("=", true, 1)
 		a[kv[0]] = kv[1] if kv.size() > 1 else ""
 	if a.has("fly"):
-		Cadence.sim = 80
+		Cadence.sim = float(a.get("sim", "80"))
+		hud.free_def.mode = a.get("mode", "normal")
+		hud.free_def.preset = a.get("preset", "30/30")
+		hud.free_def.mins = int(a.get("mins", "10"))
+		if a.has("storm"):
+			hud.free_def.look = {"storm": true}
+		auto_pilot = a.has("auto")
 		_on_start()
-		countdown = 0.01
+		cd_n = -1
+		state = "flying"
+		hud.flight.countdown("")
 	if a.has("at"):
 		S.t = float(a.at)
 		demo_t = float(a.at)
+		if S.chase != null and a.has("gap"):
+			S.chase.gap = float(a.gap)
 	if a.has("shot"):
 		await get_tree().create_timer(float(a.get("wait", "3"))).timeout
 		await RenderingServer.frame_post_draw
@@ -115,20 +147,22 @@ func _debug_args() -> void:
 		get_tree().quit()
 
 
-# ---------------------------------------------------------------- the biplane
-func _make_plane() -> Node3D:
+# ---------------------------------------------------------------- the biplanes: the Libélula and O Corvo's black machine
+func _make_biplane(is_corvo: bool) -> Node3D:
 	var root := Node3D.new()
-	root.name = "Libelula"
+	root.name = "Corvo" if is_corvo else "Libelula"
 	var model := (load("res://assets/models/libelula.glb") as PackedScene).instantiate() as Node3D
 	# the HD edition's fit for the Libélula model (HD.PM)
 	model.rotation.y = -PI / 2
 	model.scale = Vector3.ONE * 5.37
 	model.position = Vector3(0, -0.31, 1.59)
 	root.add_child(model)
+	if is_corvo:
+		_tint(model, Color("#3a3434"))
 	var b := Level.scene_aabb(model)
 
-	# the pilot's bust, behind the upper wing (HD.fitPilot)
-	var bust := (load("res://assets/models/pilot.glb") as PackedScene).instantiate() as Node3D
+	# the pilot's bust behind the upper wing (HD.fitPilot); O Corvo wears his crow mask
+	var bust := (load("res://assets/models/%s.glb" % ("corvo_bust" if is_corvo else "pilot")) as PackedScene).instantiate() as Node3D
 	var bb := Level.scene_aabb(bust)
 	var s := 0.95 / bb.size.y
 	var c := bb.get_center()
@@ -136,6 +170,29 @@ func _make_plane() -> Node3D:
 	bust.rotation.y = PI
 	bust.position = Vector3(c.x * s, -0.32 + 0.58 - bb.position.y * s, -0.9 + 0.62 + bb.position.z * s)
 	root.add_child(bust)
+
+	# the silk scarf streaming from the collar (white for our aviator, oxblood for the thief)
+	var scarf := Node3D.new()
+	scarf.name = "Scarf"
+	scarf.position = Vector3(0.05, 1.05, -0.15)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color("#6a1812") if is_corvo else Color("#f0ece2")
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var parent := scarf
+	for i in 6:
+		var seg := Node3D.new()
+		seg.position = Vector3(0, 0, 0.0 if i == 0 else 0.3)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.13 - i * 0.012, 0.015, 0.3)
+		bm.material = sm
+		mi.mesh = bm
+		mi.position = Vector3(0, 0, 0.15)
+		seg.add_child(mi)
+		parent.add_child(seg)
+		parent = seg
+	root.add_child(scarf)
+	root.set_meta("scarf", scarf)
 
 	# the spinning propeller disc on the nose
 	var cm := CylinderMesh.new()
@@ -148,21 +205,136 @@ func _make_plane() -> Node3D:
 	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cm.material = dm
-	prop_disc = MeshInstance3D.new()
-	prop_disc.mesh = cm
-	prop_disc.rotation.x = PI / 2
-	prop_disc.position = Vector3(0, b.position.y + b.size.y * 0.5, b.position.z - 0.08)
-	prop_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(prop_disc)
+	var disc := MeshInstance3D.new()
+	disc.mesh = cm
+	disc.rotation.x = PI / 2
+	disc.position = Vector3(0, b.position.y + b.size.y * 0.5, b.position.z - 0.08)
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(disc)
+	root.set_meta("disc", dm)
 	_shadows(root)
 	return root
 
 
+func _tint(n: Node, col: Color) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			if m is BaseMaterial3D:
+				var d := m.duplicate() as BaseMaterial3D
+				d.albedo_color = col
+				mi.set_surface_override_material(i, d)
+	for c in n.get_children():
+		_tint(c, col)
+
+
 func _shadows(n: Node) -> void:
 	for c in n.get_children():
-		if c is MeshInstance3D and c != prop_disc:
+		if c is MeshInstance3D:
 			(c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_shadows(c)
+
+
+## The scarf ripples down its length (HD.wave).
+func _wave(p: Node3D, now: float) -> void:
+	var root: Node3D = p.get_meta("scarf")
+	root.rotation = Vector3(sin(now / 0.09) * 0.15, sin(now / 0.13) * 0.25, 0)
+	var seg := root.get_child(0) as Node3D
+	var i := 0
+	while seg:
+		if i > 0:
+			seg.rotation.y = sin(now / 0.11 - i * 0.9) * 0.28
+			seg.rotation.x = sin(now / 0.14 - i * 1.1) * 0.2 + 0.05
+		seg = seg.get_child(1) as Node3D if seg.get_child_count() > 1 else null
+		i += 1
+
+
+# ---------------------------------------------------------------- O Corvo's smoke trail
+func _make_puffs() -> void:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var d := Vector2(x - 32, y - 32).length()
+			var k := clampf((d - 2.0) / 28.0, 0.0, 1.0)
+			img.set_pixel(x, y, Color(60 / 255.0, 54 / 255.0, 50 / 255.0, 0.85 * (1.0 - k)))
+	var tex := ImageTexture.create_from_image(img)
+	for i in 64:
+		var sp := Sprite3D.new()
+		sp.texture = tex
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.shaded = false
+		sp.transparent = true
+		sp.no_depth_test = false
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.visible = false
+		add_child(sp)
+		puffs.append({"sp": sp, "life": 9.0})
+
+
+func _spawn_puff(pos: Vector3) -> void:
+	var P: Dictionary = puffs[puff_i % puffs.size()]
+	puff_i += 1
+	P.life = 0.0
+	(P.sp as Sprite3D).position = pos
+	(P.sp as Sprite3D).visible = true
+
+
+func _update_puffs(dt: float) -> void:
+	for P in puffs:
+		var sp: Sprite3D = P.sp
+		if not sp.visible:
+			continue
+		P.life += dt
+		var k: float = P.life / 4.2
+		if k >= 1.0:
+			sp.visible = false
+			continue
+		sp.pixel_size = (2.2 + k * 7.0) / 64.0
+		sp.modulate.a = 0.6 * (1.0 - k)
+
+
+func _puffs_reset() -> void:
+	for P in puffs:
+		(P.sp as Sprite3D).visible = false
+
+
+## A round stamp for the postcard rings: ✉ on teal for a new card, ✓ on brown for one you have.
+func _stamp_texture(envelope: bool, bg: Color) -> Texture2D:
+	var n := 96
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var cream := Color("#f2e6c9")
+	for y in n:
+		for x in n:
+			var d := Vector2(x - 48 + 0.5, y - 48 + 0.5).length()
+			if d <= 30:
+				img.set_pixel(x, y, bg)
+			elif d >= 34.5 and d <= 37.5:
+				var a := fposmod(atan2(y - 48, x - 48), TAU) * 36.0
+				if fposmod(a, 9.0) < 5.0:
+					img.set_pixel(x, y, cream)
+	var line := func(a: Vector2, b: Vector2, w: float):
+		var steps := int(a.distance_to(b) * 2) + 1
+		for i in steps + 1:
+			var p := a.lerp(b, float(i) / steps)
+			for yy in range(int(p.y - w), int(p.y + w) + 1):
+				for xx in range(int(p.x - w), int(p.x + w) + 1):
+					if Vector2(xx, yy).distance_to(p) <= w:
+						img.set_pixel(clampi(xx, 0, n - 1), clampi(yy, 0, n - 1), cream)
+	if envelope:
+		var tl := Vector2(34, 38)
+		var br := Vector2(62, 58)
+		line.call(tl, Vector2(br.x, tl.y), 1.4)
+		line.call(Vector2(br.x, tl.y), br, 1.4)
+		line.call(br, Vector2(tl.x, br.y), 1.4)
+		line.call(Vector2(tl.x, br.y), tl, 1.4)
+		line.call(tl, Vector2(48, 50), 1.4)
+		line.call(Vector2(48, 50), Vector2(br.x, tl.y), 1.4)
+	else:
+		line.call(Vector2(35, 49), Vector2(44, 58), 2.4)
+		line.call(Vector2(44, 58), Vector2(62, 38), 2.4)
+	return ImageTexture.create_from_image(img)
 
 
 # ---------------------------------------------------------------- audio
@@ -185,9 +357,13 @@ func _make_audio() -> void:
 	for k in ["ring", "perfect", "miss", "beep", "go", "whistle", "bell", "click", "card", "fanfare", "gust", "thunder"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://assets/sfx/%s.wav" % k)
-		p.volume_db = 0.0
 		add_child(p)
 		sfx[k] = p
+
+
+func _sfx(k: String) -> void:
+	if Cadence.sound and sfx.has(k):
+		(sfx[k] as AudioStreamPlayer).play()
 
 
 func _start_music() -> void:
@@ -196,7 +372,12 @@ func _start_music() -> void:
 	track_i = 0
 	var extra: Array = playlist.slice(1)
 	extra.shuffle()
-	playlist = [playlist[0]] + extra
+	var all := [playlist[0]] + extra
+	# every city flight opens with one of the city's own tunes, picked at random
+	var first := randi() % all.size()
+	var f = all[first]
+	all.remove_at(first)
+	playlist = [f] + all
 	_play_track()
 
 
@@ -204,7 +385,6 @@ func _play_track() -> void:
 	var key: String = playlist[track_i % playlist.size()]
 	music.stream = load("res://assets/music/%s.mp3" % key)
 	music.play()
-	hud.toast("♪ " + str(level.info.music.titles.get(key, key)))
 
 
 func _next_track() -> void:
@@ -219,173 +399,72 @@ func _on_music_toggled(on: bool) -> void:
 	Cadence.save_settings()
 	if not on:
 		music.stop()
-	elif state in ["flying", "countdown", "landing"]:
+	elif state in ["flying", "countdown", "finishing"]:
 		_start_music()
-
-
-# ---------------------------------------------------------------- the cadence <-> altitude mapping
-func alt_from_rpm(r: float) -> float:
-	return clampf(ALT_LO + (r - Cadence.low) / (Cadence.high - Cadence.low) * ALT_SPAN, ALT_MIN, ALT_MAX)
-
-
-func rpm_from_alt(a: float) -> float:
-	return Cadence.low + (a - ALT_LO) / ALT_SPAN * (Cadence.high - Cadence.low)
-
-
-# ---------------------------------------------------------------- sessions (buildNormal from the HD game)
-func _new_session(demo: bool) -> void:
-	for c in ring_root.get_children():
-		c.queue_free()
-	S = {
-		"demo": demo, "t": 0.0, "dur": 1e9 if demo else Cadence.minutes * 60.0, "d0": float(level.info.start),
-		"segs": [], "phases": [], "rings": [], "next": 0, "score": 0, "combo": 0, "best_combo": 0,
-		"hits": 0, "perfects": 0, "misses": 0, "rpm_sum": 0.0, "rpm_n": 0, "rpm_max": 0.0, "revs": 0.0,
-		"alt": alt_from_rpm(70.0) if demo else G_ALT0, "vs": 0.0, "bank": 0.0, "cam_y": null, "cam_h": 0.0,
-		"land_d": 0.0, "land_t": 0.0, "alt_at_land": 0.0, "phase_i": -1, "shown": {}, "seed": randi(),
-	}
-	if demo:
-		return
-	S.dur = _water_landing_dur(S.dur)
-	var rnd := RandomNumberGenerator.new()
-	rnd.seed = S.seed
-	_build_normal(S.dur, rnd)
-	var t := 9.0
-	while t < S.dur - 0.5:
-		var r = _rpm_at(t)
-		if r != null:
-			S.rings.append({"t": t, "d": S.d0 + t * SPEED, "rpm": roundf(clampf(r, Cadence.low + 3, Cadence.high - 3)),
-				"mesh": null, "state": 0, "anim": 0.0})
-		t += RING_DT
-	_rings_over_bridges()
-
-
-## A flight about as long as asked, ending where the loop runs low over water, so the landing is a splash-down.
-func _water_landing_dur(want: float) -> float:
-	var tg := want * SPEED
-	var best := tg
-	var best_err := 1e18
-	var d := tg * 0.8
-	while d <= tg * 1.25:
-		var e: float = S.d0 + d
-		var ok := true
-		for o in [0.0, 60.0, 120.0, 180.0, 240.0]:
-			if level.base_at(e + o) > 0.5:
-				ok = false
-				break
-		if ok and absf(d - tg) < best_err:
-			best_err = absf(d - tg)
-			best = d
-		d += 15.0
-	return best / SPEED
-
-
-func _seg(t0: float, t1: float, type: String, a: float, b := 0.0, p := 0.0) -> void:
-	S.segs.append({"t0": t0, "t1": t1, "type": type, "a": a, "b": b, "p": p})
-
-
-func _phase(t0: float, t1: float, label: String, kind: String) -> void:
-	S.phases.append({"t0": t0, "t1": t1, "label": label, "kind": kind})
-
-
-func _build_normal(dur: float, rnd: RandomNumberGenerator) -> void:
-	var lo := Cadence.low + 6
-	var hi := Cadence.high - 6
-	var span := hi - lo
-	var cur := lo + span * 0.22
-	_seg(0, 38, "hold", cur)
-	_phase(0, 40, "WARM-UP", "warm")
-	var t := 40.5
-	var cool := maxf(60.0, dur - 35.0)
-	var types := ["hold", "ramp", "wave", "steps", "ramp", "wave", "hold"]
-	while t < cool - 8:
-		var ty: String = types[rnd.randi() % types.size()]
-		var len := minf(cool - t, 9.0 + rnd.randf() * 9.0)
-		if len < 7:
-			break
-		match ty:
-			"hold":
-				var a := clampf(cur + (rnd.randf() - 0.5) * span * 0.45, lo, hi)
-				_seg(t, t + len, "hold", a)
-				cur = a
-			"ramp":
-				var b := clampf(cur + (rnd.randf() - 0.5) * span * 0.9, lo, hi)
-				_seg(t, t + len, "ramp", cur, b)
-				cur = b
-			"wave":
-				var amp := span * (0.14 + rnd.randf() * 0.12)
-				var c := clampf(cur, lo + amp, hi - amp)
-				var per := 8.0 + rnd.randf() * 4.0
-				len = minf(cool - t, per * 2.0)
-				_seg(t, t + len, "wave", c, amp, per)
-				cur = c
-			_:
-				var dir := -1.0 if cur > lo + span / 2 else 1.0
-				var stp := span * 0.16
-				len = minf(cool - t, 15.0)
-				_seg(t, t + len, "steps", cur, dir * stp)
-				cur += dir * stp * 2
-		t += len + 2.6
-	_phase(40, cool, "", "main")
-	_seg(cool + 2, dur, "hold", lo + span * 0.18)
-	_phase(cool, dur, "COOL-DOWN", "cool")
-
-
-func _rpm_at(t: float):
-	for g in S.segs:
-		if t >= g.t0 and t < g.t1:
-			var u: float = t - g.t0
-			match g.type:
-				"hold":
-					return g.a
-				"ramp":
-					return lerpf(g.a, g.b, u / (g.t1 - g.t0))
-				"wave":
-					return g.a + g.b * sin(u / g.p * TAU)
-				"steps":
-					return g.a + g.b * minf(2.0, floorf(u / ((g.t1 - g.t0) / 3.0)))
-	return null
-
-
-## Rings near a bridge ask for enough height to clear it (HD ringsOverBridges).
-func _rings_over_bridges() -> void:
-	var L := level.length
-	for r in S.rings:
-		for b in level.bridges:
-			var dd := fposmod(float(r.d) - float(b.s), L)
-			if dd > L / 2:
-				dd -= L
-			var ad := absf(dd)
-			if ad > 420:
-				continue
-			var want := rpm_from_alt(float(b.top) + 7.0 - level.base_at(r.d))
-			var k := 1.0 if ad < 200 else 1.0 - (ad - 200) / 220.0
-			r.rpm = roundf(clampf(lerpf(r.rpm, want, k), Cadence.low + 3, Cadence.high - 3))
 
 
 # ---------------------------------------------------------------- flow
 func _on_start() -> void:
 	Cadence.save_settings()
-	_new_session(false)
-	state = "countdown"
-	countdown = 4.0
+	if S and not S.demo:
+		S.log_flight(level.info.name)
+	_prepare(hud.free_def.duplicate())
+
+
+func _prepare(def: Dictionary) -> void:
+	def.city = "newyork"
+	for c in ring_root.get_children():
+		c.queue_free()
+	_puffs_reset()
+	S = Session.new(level, def)
 	rpm = Cadence.input_rpm()
 	hud.show_flight(not Cadence.connected)
-	hud.flight.dash.set_flight(level.info.name, "Voo Livre · Normal")
-	hud.flight.countdown("3", S.get("obj", ""))
-	sfx.beep.play()
+	hud.flight.dash.set_flight(level.info.name, S.title())
+	hud.flight.dash.set_chase(S.chase != null)
+	_start_countdown()
 	music.stop()
 	_start_music()
 
 
+func _start_countdown() -> void:
+	state = "countdown"
+	cd_t = 0.0
+	cd_n = 3
+	hud.flight.countdown("3", str(S.def.get("obj", "")))
+	_sfx("beep")
+
+
+func _countdown_tick(dt: float) -> void:
+	cd_t += dt
+	if cd_t >= 1.0:
+		cd_t -= 1.0
+		cd_n -= 1
+		if cd_n > 0:
+			hud.flight.countdown(str(cd_n), str(S.def.get("obj", "")))
+			_sfx("beep")
+		elif cd_n == 0:
+			hud.flight.countdown("CONTATO!", str(S.def.get("obj", "")))
+			_sfx("go")
+		else:
+			hud.flight.countdown("")
+			state = "flying"
+
+
 func _on_again() -> void:
-	_on_start()
+	var d := S.def.duplicate()
+	_prepare(d)
 
 
 func _to_menu() -> void:
-	get_tree().paused = false
+	if S and not S.demo:
+		S.log_flight(level.info.name)
 	state = "menu"
 	music.stop()
-	_new_session(true)
+	_puffs_reset()
+	for c in ring_root.get_children():
+		c.queue_free()
+	corvo.visible = false
+	S = Session.new(level, {"city": "newyork", "demo": true})
 	hud.show_menu()
 
 
@@ -394,8 +473,9 @@ func _toggle_pause() -> void:
 		state = "paused"
 		hud.show_pause(true)
 	elif state == "paused":
-		state = "flying"
 		hud.show_pause(false)
+		# back to the countdown, as in the HD game
+		_start_countdown()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -408,35 +488,70 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_SPACE, KEY_ESCAPE, KEY_P:
 				_toggle_pause()
 			KEY_F:
-				hud.fps_label.visible = not hud.fps_label.visible
+				if hud.fps_label:
+					hud.fps_label.visible = not hud.fps_label.visible
 
 
 func _finish() -> void:
-	state = "landing"
-	S.land_t = 0.0
-	S.alt_at_land = S.alt
-	pass
+	if S.finished:
+		return
+	S.finished = true
+	state = "finishing"
+	var ch = S.chase
+	_sfx("miss" if (ch != null and ch.lost) else "fanfare")
+	S.landing = not (ch != null and (ch.lost or ch.caught))
+	if S.landing:
+		var g := maxf(0.0, level.ground_at_d(S.d0 + S.dur * SPEED + 20))
+		S.end_top = (2.0 if S.deck else 0.3) + g
+		S.alt_at_land = null
+	else:
+		get_tree().create_timer(1.6).timeout.connect(_after_finish)
+
+
+func _after_finish() -> void:
+	if state != "finishing":
+		return
+	S.compute_results()
+	_show_results()
 
 
 func _show_results() -> void:
+	S.log_flight(level.info.name)
 	state = "results"
-	print("Flight complete: score %d, rings %d/%d, %.0f s" % [S.score, S.hits, S.rings.size(), S.t])
-	var avg := 0.0
-	if S.rpm_n > 0:
-		avg = S.rpm_sum / S.rpm_n
-	var km: float = (S.t * SPEED + S.land_d) / 1000.0
-	var total: int = S.rings.size()
-	hud.show_results([
-		["Score", str(S.score)],
-		["Rings", "%d / %d" % [S.hits, total]],
-		["Perfect", str(S.perfects)],
-		["Best combo", "×%d" % S.best_combo],
-		["Flight time", _fmt(S.t)],
-		["Distance", "%.1f km" % km],
-		["Avg cadence", "%d rpm" % roundi(avg)],
-		["Max cadence", "%d rpm" % roundi(S.rpm_max)],
-		["Pedal strokes", str(roundi(S.revs))],
-	])
+	var res := S.res
+	var ch = S.chase
+	var total := S.rings.size()
+	var km := S.t * SPEED / 1000.0
+	var avg := roundi(S.rpm_sum / S.rpm_n) if S.rpm_n > 0 else 0
+	var up: String = str(level.info.name).to_upper()
+	var head: Array
+	if ch != null and ch.lost:
+		head = ["O CORVO GIVES OUR AVIATOR THE SLIP", "The thief vanishes into the clouds. \"We will find him,\" vows Capitão Bento"]
+	elif ch != null:
+		if ch.caught:
+			head = ["THIEF CAUGHT OVER %s!" % up, "The masked flyer brought down by pedal power"]
+		elif res.stars > 0:
+			head = ["O CORVO CHASED ACROSS %s!" % up, "Our aviator clings to the thief's tail"]
+		else:
+			head = ["O CORVO ESCAPES OVER %s" % up, "A narrow chase, but the crow flies free"]
+	else:
+		head = [["GALLANT ATTEMPT OVER %s" % up, "Aviator vows to return \"with stronger legs\""],
+			["%s CHEERS THE PEDAL AVIATOR!" % up, "Crowds wave hats as the Libélula passes overhead"],
+			["%s ENCHANTED BY FLYING BICYCLE" % up, "Experts baffled: \"No petrol, only pedals!\""],
+			["TRIUMPH OVER %s!" % up, "A flawless flight — the nation holds its breath"]][res.stars]
+	var rows := [["Score", str(S.score)]]
+	if ch != null:
+		rows.append_array([["On his tail", "%d%%" % roundi(res.pct * 100)], ["Closest", "%d m" % roundi(ch.min_seen)],
+			["Result", "Lost him" if ch.lost else ("Caught!" if ch.caught else "He escaped")]])
+	else:
+		rows.append_array([["Rings", "%d / %d (%d%%)" % [S.hits, total, roundi(res.acc * 100)]], ["Perfeitos", str(S.perfects)],
+			["Best combo", str(S.best_combo)]])
+	if S.cards.size() > 0:
+		rows.append(["Postcards", "%d / %d%s" % [S.cards_got, S.cards.size(), (" · %d new!" % S.new_cards) if S.new_cards > 0 else ""]])
+	rows.append_array([["Flight time", _fmt(S.t)], ["Distance", "%.1f km" % km], ["Avg cadence", "%d rpm" % avg],
+		["Max cadence", "%d rpm" % roundi(S.rpm_max)], ["Pedal strokes", str(roundi(S.revs))]])
+	hud.show_results(rows, head, res.stars)
+	print("Flight complete: score %d, rings %d/%d, cards %d, %.0f s" % [S.score, S.hits, total, S.cards_got, S.t])
 
 
 static func _fmt(t: float) -> String:
@@ -444,42 +559,40 @@ static func _fmt(t: float) -> String:
 	return "%d:%02d" % [s / 60, s % 60]
 
 
-# ---------------------------------------------------------------- the frame
+func base_at(d: float) -> float:
+	return level.base_at(d) + S.hill_lift(d)
+
+
+# ---------------------------------------------------------------- the frame (HD frame())
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
+	var now := Time.get_ticks_msec() / 1000.0
+	var flying := state == "flying" or state == "finishing"
+	var live := flying or state == "countdown"
 	var target: float
 	if S.demo:
 		demo_t += dt
 		target = 72.0 + 22.0 * sin(demo_t * 0.22) + 8.0 * sin(demo_t * 0.61)
 	else:
+		if auto_pilot and state == "flying":
+			var nt = _next_target()
+			Cadence.sim = (float(nt.rpm) + WIND_RPM * S.wind) if nt != null else 70.0
 		target = Cadence.input_rpm()
 	rpm += (target - rpm) * minf(1.0, dt * 2.5)
 
-	if state == "countdown":
-		var before := ceili(countdown)
-		countdown -= dt
-		var now_n := ceili(countdown)
-		if now_n != before:
-			if now_n >= 2:
-				hud.flight.countdown(str(now_n - 1), S.get("obj", ""))
-				sfx.beep.play()
-			elif now_n == 1:
-				hud.flight.countdown("CONTATO!", S.get("obj", ""))
-				sfx.go.play()
-		if countdown <= 0:
-			state = "flying"
-			hud.flight.countdown("")
-
-	var advancing: bool = (state == "flying") or (S.demo and state != "paused")
+	var advancing := (state != "paused") if S.demo else (state == "flying")
 	if advancing:
 		S.t += dt
-	if state == "landing":
-		S.land_t += dt
-		var spd := SPEED * clampf(1.0 - (S.land_t - 3.5) / 3.2, 0.0, 1.0)
+	if state == "finishing" and not S.demo:
+		var spd := SPEED
+		if S.landing:
+			S.land_t += dt
+			spd = SPEED if S.land_t < 3.5 else SPEED * maxf(0.0, 1.0 - (S.land_t - 3.5) / 3.2)
+			if S.land_t > 7.6 and not S.land_done:
+				S.land_done = true
+				_after_finish()
 		S.land_d += spd * dt
-		if S.land_t > 7.6:
-			_show_results()
-	var dist: float = S.d0 + S.t * SPEED + S.land_d
+	var dist := S.d0 + S.t * SPEED + S.land_d
 
 	if state == "flying":
 		S.rpm_sum += rpm
@@ -487,70 +600,81 @@ func _process(dt: float) -> void:
 		S.rpm_max = maxf(S.rpm_max, rpm)
 		S.revs += rpm / 60.0 * dt
 		_phases()
-		_sights(dist)
-		if S.t >= S.dur:
+		_sights(dist, false)
+		var w := S.wind_at(S.t)
+		if w > 0.1 and S.wind <= 0.1:
+			_sfx("gust")
+			hud.pop("⟿ HEADWIND!")
+		S.wind = w
+		_judge_cards(dist)
+		if S.t >= S.dur and not S.finished:
 			_finish()
 	elif S.demo:
 		_sights(dist, true)
 
 	# altitude: the plane climbs or sinks toward the height the cadence asks for
-	var base := level.base_at(dist)
-	var prev_abs: float = level.base_at(dist - SPEED * dt) + S.alt
-	var live := state in ["flying", "countdown"]
-	var on_strip: bool = not S.demo and ((S.t == 0.0 and state != "landing") or (state == "flying" and S.t < 1.4))
-	if state == "landing":
+	if state != "flying":
+		S.wind = 0.0
+	var tgt_alt := Session.alt_from_rpm(rpm - WIND_RPM * S.wind)
+	var base := base_at(dist)
+	var prev_abs := base_at(dist - SPEED * dt) + S.alt
+	var on_strip: bool = not S.demo and ((S.t == 0.0 and state != "finishing") or (state == "flying" and S.t < 1.4))
+	if not S.demo and S.landing:
+		var g := S.end_top + 1.9 - base
+		if S.alt_at_land == null:
+			S.alt_at_land = S.alt
 		var k := clampf(S.land_t / 3.5, 0.0, 1.0)
-		S.alt = lerpf(S.alt_at_land, G_ALT0 - base, k * k * (3 - 2 * k))
+		S.alt = lerpf(S.alt_at_land, g, k * k * (3 - 2 * k))
 		S.vs = 0.0
 	elif on_strip:
-		S.alt = G_ALT0
+		S.alt = S.g_alt0
 		S.vs = 0.0
 	else:
-		var floor_alt := ALT_MIN if S.demo else lerpf(G_ALT0, ALT_MIN, clampf((S.t - 1.4) / 6.0, 0.0, 1.0))
-		S.vs = clampf((alt_from_rpm(rpm) - S.alt) * 1.5, -14.0, 14.0)
-		if live or S.demo:
-			S.alt = clampf(S.alt + S.vs * dt, minf(floor_alt, ALT_MIN), ALT_MAX)
+		var floor_alt := ALT_MIN if S.demo else lerpf(S.g_alt0, ALT_MIN, clampf((S.t - 1.4) / 6.0, 0.0, 1.0))
+		S.vs = clampf((tgt_alt - S.alt) * 1.5, -14.0, 14.0)
+		S.alt = clampf(S.alt + S.vs * dt * (1.0 if (live or S.demo) else 0.0), minf(floor_alt, ALT_MIN), ALT_MAX)
 
 	if state == "flying":
 		_judge_rings(dist)
 	if not S.demo:
 		_update_rings(dist, dt)
+		_update_cards(dist, dt, now)
 
 	# the plane
-	var now := Time.get_ticks_msec() / 1000.0
-	var grounded: bool = on_strip or (state == "landing" and S.land_t > 3.5)
+	var grounded: bool = on_strip or (S.landing and S.land_t > 3.5)
 	var p := level.path_at(dist)
 	var py: float = base + S.alt + (0.0 if grounded else sin(now / 0.7) * 0.15)
-	var curv := (level.path_at(dist + 12).z - level.path_at(dist - 12).z)
-	curv = wrapf(curv, -PI, PI) / 24.0
+	var curv := wrapf(level.path_at(dist + 12).z - level.path_at(dist - 12).z, -PI, PI) / 24.0
 	S.bank += (clampf(-curv * 240.0, -0.6, 0.6) + sin(now / 1.3) * 0.03 - S.bank) * minf(1.0, dt * 2.0)
 	var vy: float = (base + S.alt - prev_abs) / maxf(dt, 0.001)
 	plane.position = Vector3(p.x, py, p.y)
 	plane.rotation = Vector3(clampf(atan2(vy, SPEED) * 1.6, -0.45, 0.45), -p.z, S.bank)
-	var spin_alpha := clampf((rpm - 40.0) / 120.0, 0.0, 0.35)
-	(prop_disc.mesh.material as StandardMaterial3D).albedo_color.a = spin_alpha
+	(plane.get_meta("disc") as StandardMaterial3D).albedo_color.a = clampf((rpm - 40.0) / 120.0, 0.0, 0.35)
+	_wave(plane, now)
+	_update_npc(dt, now, dist)
+	_update_puffs(dt)
 
 	# camera: Star Fox style, lagging into the turns
 	if S.cam_y == null:
 		S.cam_y = py + 3.4
 		S.cam_h = p.z
-	S.cam_h = lerp_angle(S.cam_h, p.z, minf(1.0, dt * 1.6))
+	S.cam_h += wrapf(p.z - S.cam_h, -PI, PI) * minf(1.0, dt * 1.6)
 	S.cam_y += (py + 3.4 - S.cam_y) * minf(1.0, dt * 3.0)
 	var f := Vector3(sin(S.cam_h), 0, -cos(S.cam_h))
 	camera.position = Vector3(p.x - f.x * 13.5, S.cam_y, p.y - f.z * 13.5)
 	camera.look_at(Vector3(p.x + f.x * 28.0, py + 1.2, p.y + f.z * 28.0), Vector3.UP)
 	camera.fov += ((60.0 + rpm * 0.06) - camera.fov) * minf(1.0, dt * 2.0)
-
 	level.water.position = Vector3(snappedf(p.x, 50.0), 0.0, snappedf(p.y, 50.0))
-	level.sun.position = plane.position
 
-	# engine note follows the cadence
-	var eng_on: bool = live or state == "landing" or S.demo
+	# engine note follows the cadence (HD engineSet)
+	var eng_on := live or S.demo
 	engine.pitch_scale = clampf((34.0 + rpm * 0.65) / 73.0, 0.3, 2.5)
-	var vol: float = (0.03 + minf(rpm, 140.0) / 140.0 * 0.05) * 2.2 if (eng_on and not S.demo) else 0.0
+	var vol: float = (0.03 + minf(rpm, 140.0) / 140.0 * 0.05) * 2.2 if (eng_on and Cadence.sound) else 0.0
 	engine.volume_db = lerpf(engine.volume_db, linear_to_db(maxf(vol, 0.0001)), minf(1.0, dt * 4.0))
 
-	if not S.demo:
+	if state == "countdown":
+		_countdown_tick(dt)
+	if not S.demo and (flying or state == "countdown" or state == "paused"):
 		_update_hud(dist)
 	hud.update_fps()
 
@@ -562,16 +686,33 @@ func _phases() -> void:
 		if S.t >= ph.t0 and S.t < ph.t1:
 			pi = i
 			break
-	if pi != S.phase_i:
-		S.phase_i = pi
+	if pi == S.phase_i:
+		return
+	S.phase_i = pi
+	if pi < 0:
+		return
+	match S.phases[pi].kind:
+		"sprint":
+			_sfx("whistle")
+			hud.pop("SPRINT!")
+		"rest":
+			_sfx("bell")
+			hud.pop("RECOVER", "small")
+		"climb":
+			_sfx("bell")
+			hud.pop("▲ ADD RESISTANCE")
+		"ridge":
+			_sfx("bell")
+			hud.pop("▼ EASE RESISTANCE", "small")
+		"cool":
+			_sfx("bell")
 
 
-func _sights(dist: float, quiet := false) -> void:
+func _sights(dist: float, quiet: bool) -> void:
 	var L := level.length
 	for i in level.sights.size():
 		var sg: Dictionary = level.sights[i]
-		var ahead := fposmod(float(sg.s) - dist, L)
-		if ahead < 520.0:
+		if fposmod(float(sg.s) - dist, L) < 520.0:
 			var lap := floori((dist + 520.0 - float(sg.s)) / L)
 			if S.shown.get(i, -999) != lap:
 				S.shown[i] = lap
@@ -579,11 +720,11 @@ func _sights(dist: float, quiet := false) -> void:
 					S.cap = {"name": sg.name, "sub": sg.sub, "until": Time.get_ticks_msec() + 4500}
 
 
-# ---------------------------------------------------------------- rings
-func _ring_transform(r: Dictionary) -> Transform3D:
-	var p := level.path_at(r.d)
+# ---------------------------------------------------------------- rings and postcards
+func _place(d: float, alt: float) -> Transform3D:
+	var p := level.path_at(d)
 	var basis := Basis(Vector3.UP, -p.z) * Basis(Vector3.RIGHT, PI / 2)
-	return Transform3D(basis, Vector3(p.x, level.base_at(r.d) + alt_from_rpm(r.rpm), p.y))
+	return Transform3D(basis, Vector3(p.x, base_at(d) + alt, p.y))
 
 
 func _update_rings(dist: float, dt: float) -> void:
@@ -597,7 +738,7 @@ func _update_rings(dist: float, dt: float) -> void:
 			m.mesh = ring_mesh
 			m.material_override = ring_mat
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			m.transform = _ring_transform(r)
+			m.transform = _place(r.d, Session.alt_from_rpm(r.rpm))
 			ring_root.add_child(m)
 			r.mesh = m
 		if r.mesh != null:
@@ -605,7 +746,7 @@ func _update_rings(dist: float, dt: float) -> void:
 			if r.state == 1:
 				r.anim += dt
 				var k2: float = r.anim / 0.5
-				m.transform = _ring_transform(r).scaled_local(Vector3.ONE * (1.0 + k2 * 0.35))
+				m.transform = _place(r.d, Session.alt_from_rpm(r.rpm)).scaled_local(Vector3.ONE * (1.0 + k2 * 0.35))
 				(m.material_override as StandardMaterial3D).albedo_color.a = 1.0 - k2
 				if k2 >= 1.0:
 					m.queue_free()
@@ -615,11 +756,20 @@ func _update_rings(dist: float, dt: float) -> void:
 				r.mesh = null
 
 
+func _hit_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1.0, 0.95, 0.75, 1.0)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.disable_fog = true
+	return m
+
+
 func _judge_rings(dist: float) -> void:
 	while S.next < S.rings.size() and S.rings[S.next].d <= dist:
 		var r: Dictionary = S.rings[S.next]
 		S.next += 1
-		var diff := absf(S.alt - alt_from_rpm(r.rpm))
+		var diff := absf(S.alt - Session.alt_from_rpm(r.rpm))
 		if diff <= HIT_TOL:
 			var perfect := diff <= PERFECT
 			S.combo += 1
@@ -632,8 +782,8 @@ func _judge_rings(dist: float) -> void:
 			r.state = 1
 			r.anim = 0.0
 			if r.mesh:
-				(r.mesh as MeshInstance3D).material_override = ring_hit_mat.duplicate()
-			(sfx.perfect if perfect else sfx.ring).play()
+				(r.mesh as MeshInstance3D).material_override = _hit_mat()
+			_sfx("perfect" if perfect else "ring")
 			if perfect:
 				hud.pop("PERFEITO!")
 			if S.combo % 5 == 0:
@@ -644,10 +794,158 @@ func _judge_rings(dist: float) -> void:
 			r.state = 2
 			if r.mesh:
 				(r.mesh as MeshInstance3D).material_override = ring_miss_mat
-			sfx.miss.play()
-			hud.pop("▲ faster" if S.alt < alt_from_rpm(r.rpm) else "▼ easier", "small bad")
+			_sfx("miss")
+			hud.pop("▲ faster" if S.alt < Session.alt_from_rpm(r.rpm) else "▼ easier", "small bad")
 
 
+func _update_cards(dist: float, dt: float, now: float) -> void:
+	var far := dist + minf(1300.0, level.env.fog_depth_end - 150.0)
+	for c in S.cards:
+		if c.mesh == null and c.state == 0 and c.d > dist - 30 and c.d < far:
+			var had := Save.cards.has(c.id)
+			var m := MeshInstance3D.new()
+			m.mesh = card_mesh
+			m.material_override = card_mat_old if had else card_mat_new
+			m.transform = _place(c.d, Session.alt_from_rpm(c.rpm))
+			var sp := Sprite3D.new()
+			sp.texture = stamp_old if had else stamp_new
+			sp.pixel_size = 3.4 / 96.0
+			sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			sp.shaded = false
+			sp.transparent = true
+			m.add_child(sp)
+			ring_root.add_child(m)
+			c.mesh = m
+		if c.mesh != null:
+			var m: MeshInstance3D = c.mesh
+			var base_t := _place(c.d, Session.alt_from_rpm(c.rpm))
+			if c.state == 0:
+				m.transform = base_t.scaled_local(Vector3.ONE * (1.0 + sin(now / 0.18) * 0.07))
+			if c.state == 1:
+				c.anim += dt
+				var k: float = c.anim / 0.6
+				m.transform = base_t.scaled_local(Vector3.ONE * (1.0 + k * 0.6))
+				(m.material_override as StandardMaterial3D).albedo_color.a = 1.0 - k
+				if k >= 1.0:
+					m.queue_free()
+					c.mesh = null
+			elif c.d < dist - 40:
+				m.queue_free()
+				c.mesh = null
+
+
+func _dash_msg(main: String, sub: String, cls: String) -> void:
+	S.card_msg = {"main": main, "sub": sub, "cls": cls, "until": Time.get_ticks_msec() + 4200}
+	S.set_meta("hud_ms", 0)
+
+
+func _judge_cards(dist: float) -> void:
+	for c in S.cards:
+		if c.state != 0 or c.d > dist:
+			continue
+		if absf(S.alt - Session.alt_from_rpm(c.rpm)) <= CARD_TOL:
+			c.state = 1
+			c.anim = 0.0
+			var is_new := not Save.cards.has(c.id)
+			if is_new:
+				Save.cards[c.id] = Save.now_ms()
+				Save.persist()
+				S.new_cards += 1
+			S.cards_got += 1
+			S.score += 500 if is_new else 200
+			_sfx("card")
+			_dash_msg("POSTAL!" if is_new else "POSTAL ✓", c.name, "card")
+			if c.mesh:
+				var hm := _hit_mat()
+				hm.albedo_color = Color("#e8fff8")
+				(c.mesh as MeshInstance3D).material_override = hm
+				(c.mesh as MeshInstance3D).get_child(0).visible = false
+		else:
+			c.state = 2
+			_dash_msg("POSTAL PERDIDO", c.name, "cardmiss")
+			_sfx("miss")
+			if c.mesh:
+				(c.mesh as MeshInstance3D).material_override = ring_miss_mat
+
+
+# ---------------------------------------------------------------- O Corvo (HD updateNPC)
+func _update_npc(dt: float, now: float, dist: float) -> void:
+	var ch = S.chase
+	var escort: bool = S.def.get("escort", false)
+	corvo.visible = ch != null or escort
+	if not corvo.visible:
+		return
+	var d2: float
+	var alt: float
+	if ch != null:
+		if state == "flying" and not S.finished:
+			var t_alt := Session.alt_from_rpm(S.rpm_hold(S.t))
+			var err := absf(S.alt - t_alt)
+			var band := HIT_TOL + 1
+			var v := -5.0 * (1.0 - 0.4 * err / band) if err <= band else minf(9.0, 2.0 + (err - HIT_TOL) * 0.35)
+			if ch.win == "catch" and S.t > S.dur * 0.75 and not ch.tired:
+				ch.tired = true
+				ch.min_gap = 0.0
+				hud.pop("HE'S TIRING — CLOSE IN!")
+				_sfx("bell")
+			ch.gap = clampf(ch.gap + v * dt, ch.min_gap, 440.0 if S.t < 25 else 600.0)
+			ch.min_seen = minf(ch.min_seen, ch.gap)
+			if ch.gap < 120:
+				ch.close_t += dt
+				ch.acc += 40 * dt
+				if ch.acc >= 10:
+					S.score += 10
+					ch.acc -= 10
+			if ch.gap < 120 and not ch.on_tail:
+				ch.on_tail = true
+				hud.pop("ON HIS TAIL!", "small")
+			if ch.gap > 150:
+				ch.on_tail = false
+			if ch.gap > 340 and not ch.warned:
+				ch.warned = true
+				hud.pop("HE'S GETTING AWAY!", "bad")
+				_sfx("miss")
+			if ch.gap < 300:
+				ch.warned = false
+			if ch.gap >= 450:
+				ch.lost_t += dt
+				if ch.lost_t > 5:
+					ch.lost = true
+					hud.pop("LOST HIM…", "bad")
+					_finish()
+			else:
+				ch.lost_t = 0.0
+			if ch.win == "catch" and ch.gap <= 25 and not ch.caught:
+				ch.caught = true
+				hud.pop("CAUGHT HIM!")
+				_finish()
+		if state == "finishing" and not ch.caught and not ch.lost:
+			ch.gap += 28 * dt
+		d2 = dist + ch.gap
+		alt = Session.alt_from_rpm(S.rpm_hold(S.t + ch.gap / SPEED))
+	else:
+		var nr = _next_ring()
+		d2 = dist + 20
+		alt = (Session.alt_from_rpm(nr.rpm) if nr != null else S.alt) + 3
+	S.npc_alt = alt if S.npc_alt == null else S.npc_alt + (alt - S.npc_alt) * minf(1.0, dt * 1.6)
+	var q := level.path_at(d2)
+	var lat := 0.0 if ch != null else -16.0
+	var x := q.x + cos(q.z) * lat
+	var z := q.y + sin(q.z) * lat
+	var y: float = base_at(d2) + S.npc_alt + sin(now / 0.65) * 0.3
+	var cv := wrapf(level.path_at(d2 + 12).z - level.path_at(d2 - 12).z, -PI, PI) / 24.0
+	corvo.position = Vector3(x, y, z)
+	corvo.rotation = Vector3(0, -q.z, clampf(-cv * 240, -0.6, 0.6) + sin(now / 0.9) * 0.05)
+	(corvo.get_meta("disc") as StandardMaterial3D).albedo_color.a = 0.3
+	_wave(corvo, now)
+	if ch != null:
+		ch.smoke_t += dt
+		if ch.smoke_t > 0.09:
+			ch.smoke_t = 0.0
+			_spawn_puff(Vector3(x - sin(q.z) * 4.5, y + 0.3, z + cos(q.z) * 4.5))
+
+
+# ---------------------------------------------------------------- HUD (HD updateHud)
 func _next_ring() -> Variant:
 	for k in range(S.next, S.rings.size()):
 		if S.rings[k].state == 0:
@@ -655,46 +953,72 @@ func _next_ring() -> Variant:
 	return null
 
 
-## Altitude on the altimeter's 0-200 scale (HD ALT_M).
+## The next thing to aim for: a postcard if it comes first, else the next ring; in a chase, O Corvo's height.
+func _next_target() -> Variant:
+	var d := S.d0 + S.t * SPEED
+	var c = null
+	for x in S.cards:
+		if x.state == 0 and x.d >= d - 1 and (c == null or x.d < c.d):
+			c = x
+	if S.chase != null:
+		if c != null and c.d - d < 420:
+			return {"rpm": c.rpm, "tol": CARD_TOL, "card": true}
+		return {"rpm": roundf(S.rpm_hold(S.t)), "tol": HIT_TOL, "card": false}
+	var r = _next_ring()
+	if c != null and (r == null or c.d < r.d):
+		return {"rpm": c.rpm, "tol": CARD_TOL, "card": true}
+	return {"rpm": r.rpm, "tol": HIT_TOL, "card": false} if r != null else null
+
+
 func _alt_m(a: float) -> float:
 	return (a - ALT_MIN) / (ALT_MAX - ALT_MIN) * 200.0
 
 
-## The HD updateHud(): dials every frame, the dashboard text a few times a second.
 func _update_hud(dist: float) -> void:
 	var fh := hud.flight
-	var nr = _next_ring()
+	var nt = _next_target()
 	var tr := -1.0
-	if nr != null:
-		tr = nr.rpm
-	var tol_rpm := HIT_TOL * (Cadence.high - Cadence.low) / ALT_SPAN
+	var tol := HIT_TOL
+	var card := false
+	if nt != null:
+		tr = nt.rpm
+		tol = nt.tol
+		card = nt.card
+	var tol_rpm := tol * (Cadence.high - Cadence.low) / ALT_SPAN
 	fh.dial.big_text = str(roundi(rpm))
-	fh.dial.set_state(rpm, tr, tol_rpm)
+	fh.dial.set_state(rpm, (tr + roundf(WIND_RPM * S.wind)) if tr > 0 else -1.0, tol_rpm, card)
 	var status := ""
 	var st_col := Dial.INKC
 	var tgt_m := -1.0
 	if tr > 0:
-		var ra := alt_from_rpm(tr)
+		var ra := Session.alt_from_rpm(tr)
 		tgt_m = _alt_m(ra)
-		var d: float = ra - S.alt
-		status = "ON LINE" if absf(d) <= HIT_TOL else ("▲ FASTER" if d > 0 else "▼ EASIER")
-		st_col = Color("#2f6a2a") if absf(d) <= HIT_TOL else Color("#8c2f1f")
+		var dd: float = ra - S.alt
+		status = (("✉ ON LINE" if card else "ON LINE") if absf(dd) <= tol else ("▲ FASTER" if dd > 0 else "▼ EASIER"))
+		st_col = Color("#2f6a2a") if absf(dd) <= tol else Color("#8c2f1f")
 	fh.alti.status = status
 	fh.alti.status_col = st_col
-	fh.alti.foot = "%d m a.s.l." % roundi(level.base_at(dist) + S.alt)
-	fh.alti.set_state(_alt_m(S.alt), tgt_m, HIT_TOL / (ALT_MAX - ALT_MIN) * 200.0)
+	fh.alti.foot = "%d m a.s.l." % roundi(base_at(dist) + S.alt)
+	fh.alti.set_state(_alt_m(S.alt), tgt_m, tol / (ALT_MAX - ALT_MIN) * 200.0, card)
 	fh.set_sim(Cadence.sim, not Cadence.connected)
 
 	var now := Time.get_ticks_msec()
-	if now - int(S.get("hud_ms", 0)) < 120:
+	if now - int(S.get_meta("hud_ms", 0)) < 120:
 		return
-	S.hud_ms = now
+	S.set_meta("hud_ms", now)
 	var dash := fh.dash
 	dash.set_progress(S.t, S.dur, "%s / %s" % [_fmt(S.t), _fmt(S.dur)])
 	dash.set_score(S.score)
-	dash.set_rings("◯ %d / %d" % [S.hits, S.next], S.get("cards_state", []))
-	var mult := mini(5, 1 + S.combo / 5)
-	dash.set_combo(("combo %d · ×%d" % [S.combo, mult]) if S.combo >= 3 else "")
+	var ch = S.chase
+	if ch != null:
+		dash.set_rings("O CORVO · %d m" % roundi(ch.gap), S.cards_state())
+		var col := Color("#b0402a") if ch.gap > 340 else (Color("#8fbf5a") if ch.gap < 120 else Color(0, 0, 0, 0))
+		dash.set_chase(true, clampf(1.0 - (ch.gap - 25.0) / 425.0, 0.0, 1.0), col)
+		dash.set_combo("on his tail" if ch.gap < 120 else ("losing him!" if ch.gap > 340 else "follow the smoke"))
+	else:
+		dash.set_rings("◯ %d / %d" % [S.hits, S.next], S.cards_state())
+		var mult := mini(5, 1 + S.combo / 5)
+		dash.set_combo(("combo %d · ×%d" % [S.combo, mult]) if S.combo >= 3 else "")
 	var key: String = playlist[track_i % playlist.size()] if playlist.size() > 0 else ""
 	dash.set_tune(("♪ " + str(level.info.music.titles.get(key, key))) if (Cadence.music and music.playing) else "")
 	# centre of the dashboard: status first, then landmarks
@@ -703,10 +1027,17 @@ func _update_hud(dist: float) -> void:
 	var sub := ""
 	var cls := ""
 	var ph = S.phases[S.phase_i] if S.phase_i >= 0 and S.phase_i < S.phases.size() else null
-	var cap = S.get("cap")
+	var cap = S.cap
 	if cap != null and now > int(cap.until):
 		cap = null
-	if state == "landing":
+	var cm = S.card_msg
+	if cm != null and now > int(cm.until):
+		cm = null
+	if S.wind > 0.1:
+		main = "HEADWIND"
+		sub = "pedal +%d rpm to hold your height" % roundi(WIND_RPM)
+		cls = "sprint"
+	elif state == "finishing" and S.landing:
 		main = "POUSANDO"
 		sub = "landing · ease off and enjoy the crowd"
 	elif ph != null and ph.kind != "main" and ph.label != "":
@@ -722,7 +1053,12 @@ func _update_hud(dist: float) -> void:
 				sub = "ease resistance ▼"
 			"rest":
 				sub = "spin easy · breathe"
-	if cap != null:
+	if cm != null:
+		main = cm.main
+		sub = cm.sub
+		cls = cm.cls
+		tim = ""
+	elif cap != null:
 		if main != "":
 			sub = "⟡ " + cap.name
 		else:

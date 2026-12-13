@@ -32,6 +32,7 @@ var odo: Odometer
 var rings_l: Label
 var stamps: HBoxContainer
 var combo_l: Label
+var gap_bar: ProgressStrip
 var pause_b: IconBtn
 
 var _key := ""
@@ -156,6 +157,11 @@ func _ready() -> void:
 	stamps.add_theme_constant_override("separation", 3)
 	stamps.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rr.add_child(stamps)
+	gap_bar = ProgressStrip.new()
+	gap_bar.custom_minimum_size = Vector2(110, 4)
+	gap_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
+	gap_bar.visible = false
+	rv.add_child(gap_bar)
 	combo_l = WOB.engrave(WOB.label("", "type", 11, WOB.COMBO))
 	combo_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	combo_l.custom_minimum_size.y = 15
@@ -237,6 +243,14 @@ func set_rings(text: String, cards: Array) -> void:
 			s.queue_redraw()
 
 
+## The chase: how close O Corvo is (1 = on his tail), coloured red when he's getting away.
+func set_chase(on: bool, frac := 0.0, col := Color(0, 0, 0, 0)) -> void:
+	gap_bar.visible = on
+	if on:
+		gap_bar.value = frac
+		gap_bar.tint = col
+
+
 func set_combo(text: String) -> void:
 	combo_l.text = text
 
@@ -274,14 +288,21 @@ class ProgressStrip extends Control:
 		set(v):
 			value = v
 			queue_redraw()
+	var tint := Color(0, 0, 0, 0):
+		set(v):
+			tint = v
+			queue_redraw()
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#1a0f08"))
 		var w := (size.x - 2) * value
 		if w > 0:
 			var h := size.y - 2
-			draw_rect(Rect2(1, 1, w, h * 0.5), Color("#fbe6a6").lerp(Color("#c9a54a"), 0.4))
-			draw_rect(Rect2(1, 1 + h * 0.5, w, h * 0.5), Color("#c9a54a").lerp(Color("#8a6020"), 0.5))
+			if tint.a > 0:
+				draw_rect(Rect2(1, 1, w, h), tint)
+			else:
+				draw_rect(Rect2(1, 1, w, h * 0.5), Color("#fbe6a6").lerp(Color("#c9a54a"), 0.4))
+				draw_rect(Rect2(1, 1 + h * 0.5, w, h * 0.5), Color("#c9a54a").lerp(Color("#8a6020"), 0.5))
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#b0802e"), false, 1.0)
 
 
