@@ -477,10 +477,10 @@ def main():
             col = pick(rnd, ['#c9bfae', '#b5a892', '#d8cbb0', '#9a8e7e', '#c4a890'])
             q = hsh(x, z)
             if h > 70 and rnd() < .55:
-                pDeco(x, g, z, ry, w, h, col, FAC('ny_deco'))
+                pDeco(x, g, z, ry, w, h, col, FAC('ny_deco' if q < .5 else 'ny_deco_dark'))
             else:
                 d = w * (.8 + rnd() * .4); rnd()
-                if h > 70: f = 'ny_deco' if q < .6 else 'ny_brick'
+                if h > 70: f = 'ny_deco' if q < .35 else ('ny_deco_dark' if q < .7 else 'ny_brick')
                 elif h > 36: f = 'ny_brick' if q < .55 else 'ny_castiron'
                 else: f = ('ny_brick', 'ny_castiron', 'ny_brownstone')[int(q * 3)]
                 pBlock(x, g, z, ry, w, h, d, col, FAC(f))

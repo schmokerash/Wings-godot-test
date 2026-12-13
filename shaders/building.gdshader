@@ -6,7 +6,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 
 uniform sampler2DArray facades : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray roofs : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 fac_info[24];   // x = tile metres, y = bays, z = floors per tile
+uniform vec4 fac_info[24];   // x = tile metres, y = bays, z = floors per tile, w = window darkness threshold
 uniform float roof_tile[8];
 uniform float far_fade = 0.0; // 1 on the far carpet: textures blend into the plain block colour with distance
 uniform float night = 0.0;    // 1 at night: a share of the windows are lit
@@ -36,7 +36,7 @@ void fragment() {
 	float k;
 	float lit = 0.0;
 	if (abs(n.y) < 0.45) {
-		vec3 fi = fac_info[clamp(slice.x, 0, 23)];
+		vec4 fi = fac_info[clamp(slice.x, 0, 23)];
 		// texture v runs down the image: the image's bottom edge sits on the box's base
 		vec2 uv = vec2(fuv.x, -fuv.y) / fi.x;
 		tc = texture(facades, vec3(uv, float(slice.x))).rgb;
@@ -45,7 +45,7 @@ void fragment() {
 			// windows are the dark parts of the facade; light about a quarter of them, warm or amber
 			vec2 cell = floor(uv * fi.yz);
 			float r = fract(sin(dot(cell + floor(wp.xz / 37.0), vec2(12.9898, 78.233))) * 43758.5453);
-			float win = smoothstep(0.32, 0.14, dot(tc, vec3(0.3333)));
+			float win = smoothstep(fi.w, fi.w * 0.44, dot(tc, vec3(0.3333)));
 			lit = win * step(r, 0.27) * (r < 0.135 ? 1.0 : 0.7);
 		}
 	} else {

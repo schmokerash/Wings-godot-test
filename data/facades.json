@@ -1,5 +1,5 @@
 {
- "_note": "Slice order of assets/textures/arrays/facades.jpg and roofs.jpg. tile = metres one texture covers (square); grid = window bays x floors in one tile (night lighting cells).",
+ "_note": "Slice order of assets/textures/arrays/facades.jpg and roofs.jpg. tile = metres one texture covers (square); grid = window bays x floors in one tile (night lighting cells); win = how dark (linear) a pixel must be to count as window, default 0.32.",
  "facades": [
   {"name": "ny_brick",        "tile": 14.4, "grid": [5, 4]},
   {"name": "ny_brownstone",   "tile": 10.5, "grid": [3, 3]},
@@ -20,7 +20,8 @@
   {"name": "salvador_pastel", "tile": 8.0,  "grid": [3, 2]},
   {"name": "petropolis",      "tile": 8.4,  "grid": [4, 2]},
   {"name": "manaus",          "tile": 9.0,  "grid": [4, 2]},
-  {"name": "palmira",         "tile": 5.0,  "grid": [3, 1]}
+  {"name": "palmira",         "tile": 5.0,  "grid": [3, 1]},
+  {"name": "ny_deco_dark",    "tile": 21.6, "grid": [6, 6], "win": 0.03}
  ],
  "roofs": [
   {"name": "flat",          "file": "roof_flat",         "tile": 12.0},
@@ -30,7 +31,7 @@
   {"name": "flat_plaster",  "file": "roof_flat_plaster", "tile": 12.0}
  ],
  "cities": {
-  "newyork":    {"facades": ["ny_brick", "ny_brownstone", "ny_castiron", "ny_deco", "warehouse"], "roofs": ["flat", "slate"]},
+  "newyork":    {"facades": ["ny_brick", "ny_brownstone", "ny_castiron", "ny_deco", "ny_deco_dark", "warehouse"], "roofs": ["flat", "slate"]},
   "london":     {"facades": ["lon_stock", "lon_portland", "warehouse"], "roofs": ["slate", "flat"]},
   "paris":      {"facades": ["par_haussmann"], "roofs": ["zinc", "slate"]},
   "lisboa":     {"facades": ["lis_azulejo", "lis_pombaline"], "roofs": ["terracotta"]},

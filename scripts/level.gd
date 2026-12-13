@@ -372,9 +372,9 @@ func _build_prims() -> void:
 	bmat.set_shader_parameter("facades", load("res://assets/textures/arrays/facades.jpg"))
 	bmat.set_shader_parameter("roofs", load("res://assets/textures/arrays/roofs.jpg"))
 	var fcfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/facades.json"))
-	var finfo := PackedVector3Array()
+	var finfo := PackedVector4Array()
 	for f in fcfg.facades:
-		finfo.append(Vector3(f.tile, f.grid[0], f.grid[1]))
+		finfo.append(Vector4(f.tile, f.grid[0], f.grid[1], f.get("win", 0.32)))
 	finfo.resize(24)
 	var rtile := PackedFloat32Array()
 	for r in fcfg.roofs:
