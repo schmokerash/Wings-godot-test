@@ -1,0 +1,324 @@
+class_name Dashboard
+extends Control
+## The walnut-and-brass instrument panel across the top of the screen (HD #dash).
+## Left: city, flight title, progress and time, the tune playing.
+## Centre: the split-flap board (phases, landmarks, postcards, landing).
+## Right: odometer score, rings and postcard stamps, combo. Then the pause button.
+
+signal pause_pressed
+
+const H := 80.0
+const STATE_COLS := {
+	"": [Color("#1c130c"), Color("#0c0705")],
+	"sprint": [Color("#8a2414"), Color("#4a0f08")],
+	"climb": [Color("#33502a"), Color("#16240f")],
+	"loc": [Color("#4a3418"), Color("#1e1408")],
+	"card": [Color("#1f6a64"), Color("#0c2e2b")],
+	"cardmiss": [Color("#5a2a1c"), Color("#1e0c08")],
+}
+
+var wood: ColorRect
+var city_l: Label
+var title_l: Label
+var time_l: Label
+var tune_l: Label
+var bar: ProgressStrip
+var inset: ColorRect
+var inset_mat: ShaderMaterial
+var flap: SplitFlap
+var flap_time: Label
+var sub_l: Label
+var odo: Odometer
+var rings_l: Label
+var stamps: HBoxContainer
+var combo_l: Label
+var pause_b: IconBtn
+
+var _key := ""
+var _cells: Array[Control] = []
+var _col_tween: Tween
+var _sub_col := WOB.GOLD2
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_TOP_WIDE)
+	offset_left = 6
+	offset_right = -6
+	offset_top = 6
+	offset_bottom = 6 + H
+
+	var shadow := Panel.new()
+	var sh := WOB.box(Color(0, 0, 0, 0))
+	sh.shadow_color = Color(0, 0, 0, 0.7)
+	sh.shadow_size = 12
+	sh.shadow_offset = Vector2(0, 5)
+	shadow.add_theme_stylebox_override("panel", sh)
+	shadow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shadow)
+
+	wood = ColorRect.new()
+	wood.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wood.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wm := ShaderMaterial.new()
+	wm.shader = load("res://shaders/walnut.gdshader")
+	wood.material = wm
+	add_child(wood)
+
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.add_theme_constant_override("separation", 0)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
+
+	# ---- left: city, title, progress, tune
+	var left := _cell(17, 9, 1.0)
+	row.add_child(left)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 1)
+	lv.alignment = BoxContainer.ALIGNMENT_CENTER
+	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(lv)
+	city_l = WOB.engrave(WOB.label("", "deco", 14, WOB.GOLD2, 0.1))
+	lv.add_child(city_l)
+	title_l = WOB.engrave(WOB.label("", "type", 11, WOB.CREAM))
+	title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_l.clip_text = true
+	lv.add_child(title_l)
+	var pr := HBoxContainer.new()
+	pr.add_theme_constant_override("separation", 8)
+	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv.add_child(pr)
+	bar = ProgressStrip.new()
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.custom_minimum_size.y = 5
+	pr.add_child(bar)
+	time_l = WOB.engrave(WOB.label("", "type", 11, WOB.CREAM))
+	pr.add_child(time_l)
+	tune_l = WOB.engrave(WOB.label("", "type", 10, WOB.TUNE))
+	tune_l.clip_text = true
+	tune_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lv.add_child(tune_l)
+
+	# ---- centre: the display window with the split-flap board
+	var mid := _cell(2, 2, 1.6)
+	mid.add_theme_constant_override("margin_top", 4)
+	mid.add_theme_constant_override("margin_bottom", 4)
+	row.add_child(mid)
+	inset = ColorRect.new()
+	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inset_mat = ShaderMaterial.new()
+	inset_mat.shader = load("res://shaders/inset.gdshader")
+	inset.material = inset_mat
+	mid.add_child(inset)
+	var mv := VBoxContainer.new()
+	mv.alignment = BoxContainer.ALIGNMENT_CENTER
+	mv.add_theme_constant_override("separation", 3)
+	mv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inset.add_child(mv)
+	mv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var mainrow := HBoxContainer.new()
+	mainrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	mainrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mv.add_child(mainrow)
+	flap = SplitFlap.new()
+	flap.font_size = 15
+	mainrow.add_child(flap)
+	flap_time = WOB.label("", "type", 13, Color(WOB.FLAP_TEXT, 0.85))
+	mainrow.add_child(flap_time)
+	sub_l = WOB.label("", "type", 11, WOB.GOLD2)
+	sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_l.clip_text = true
+	sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	mv.add_child(sub_l)
+
+	# ---- right: score, rings and postcards, combo
+	var right := _cell(9, 14, 1.0)
+	row.add_child(right)
+	var rv := VBoxContainer.new()
+	rv.alignment = BoxContainer.ALIGNMENT_CENTER
+	rv.add_theme_constant_override("separation", 2)
+	rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_child(rv)
+	odo = Odometer.new(5, 16)
+	odo.size_flags_horizontal = Control.SIZE_SHRINK_END
+	rv.add_child(odo)
+	var rr := HBoxContainer.new()
+	rr.alignment = BoxContainer.ALIGNMENT_END
+	rr.add_theme_constant_override("separation", 5)
+	rr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rv.add_child(rr)
+	rings_l = WOB.engrave(WOB.label("", "type", 11, WOB.CREAM))
+	rr.add_child(rings_l)
+	stamps = HBoxContainer.new()
+	stamps.add_theme_constant_override("separation", 3)
+	stamps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rr.add_child(stamps)
+	combo_l = WOB.engrave(WOB.label("", "type", 11, WOB.COMBO))
+	combo_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	combo_l.custom_minimum_size.y = 15
+	rv.add_child(combo_l)
+
+	# ---- pause
+	var pc := CenterContainer.new()
+	pc.custom_minimum_size.x = 52
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(pc)
+	pause_b = IconBtn.new(IconBtn.Icon.PAUSE, Vector2(40, 40), true)
+	pause_b.pressed.connect(func(): pause_pressed.emit())
+	pc.add_child(pause_b)
+
+	resized.connect(_layout)
+	_layout.call_deferred()
+	set_banner("", "", "", "")
+
+
+func _cell(pl: int, pr: int, ratio: float) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m.size_flags_stretch_ratio = ratio
+	m.add_theme_constant_override("margin_left", pl)
+	m.add_theme_constant_override("margin_right", pr)
+	m.add_theme_constant_override("margin_top", 7)
+	m.add_theme_constant_override("margin_bottom", 7)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.clip_contents = true
+	_cells.append(m)
+	return m
+
+
+func _layout() -> void:
+	(wood.material as ShaderMaterial).set_shader_parameter("px", size)
+	inset_mat.set_shader_parameter("px", inset.size)
+	queue_redraw()
+
+
+func _draw() -> void:
+	# the engraved seams between the cells
+	for i in range(1, _cells.size()):
+		var x := _cells[i].position.x
+		draw_rect(Rect2(x, 3, 1, size.y - 6), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(x + 1, 3, 1, size.y - 6), Color(0.85, 0.7, 0.35, 0.4))
+
+
+# ---------------------------------------------------------------- what the game sets
+func set_flight(city: String, title: String) -> void:
+	city_l.text = city.to_upper()
+	title_l.text = title
+
+
+func set_progress(t: float, dur: float, text: String) -> void:
+	bar.value = clampf(t / maxf(dur, 0.001), 0.0, 1.0)
+	time_l.text = text
+
+
+func set_tune(text: String) -> void:
+	if tune_l.text != text:
+		tune_l.text = text
+
+
+func set_score(v: int) -> void:
+	odo.set_value(v)
+
+
+func set_rings(text: String, cards: Array) -> void:
+	rings_l.text = text
+	if stamps.get_child_count() != cards.size():
+		for c in stamps.get_children():
+			c.queue_free()
+		for i in cards.size():
+			stamps.add_child(Stamp.new())
+	for i in cards.size():
+		var s := stamps.get_child(i) as Stamp
+		if s and s.state != int(cards[i]):
+			s.state = int(cards[i])
+			s.queue_redraw()
+
+
+func set_combo(text: String) -> void:
+	combo_l.text = text
+
+
+## Centre board. Changing main text or style flips the letters; sub and timer just update.
+func set_banner(main: String, sub: String, cls: String, tim: String) -> void:
+	var key := main + "|" + cls
+	if key != _key:
+		_key = key
+		if main == "":
+			flap.font_size = 13
+			flap.show_text("◆ ◇ ◆", true)
+			for l in flap.get_children():
+				(l as Label).add_theme_color_override("font_color", Color(WOB.GOLD, 0.47))
+		else:
+			flap.font_size = 15
+			flap.show_text(main.to_upper(), false)
+		var cols: Array = STATE_COLS.get(cls, STATE_COLS[""])
+		if _col_tween:
+			_col_tween.kill()
+		_col_tween = create_tween().set_parallel(true)
+		_col_tween.tween_method(func(c: Color): inset_mat.set_shader_parameter("centre", c),
+			inset_mat.get_shader_parameter("centre") if inset_mat.get_shader_parameter("centre") else cols[0], cols[0], 0.4)
+		_col_tween.tween_method(func(c: Color): inset_mat.set_shader_parameter("edge", c),
+			inset_mat.get_shader_parameter("edge") if inset_mat.get_shader_parameter("edge") else cols[1], cols[1], 0.4)
+		sub_l.add_theme_color_override("font_color", Color("#c8f0e8") if cls == "card" else WOB.GOLD2)
+	flap_time.text = ("  " + tim) if tim != "" else ""
+	if sub_l.text != sub:
+		sub_l.text = sub
+
+
+# ---------------------------------------------------------------- small parts
+class ProgressStrip extends Control:
+	var value := 0.0:
+		set(v):
+			value = v
+			queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#1a0f08"))
+		var w := (size.x - 2) * value
+		if w > 0:
+			var h := size.y - 2
+			draw_rect(Rect2(1, 1, w, h * 0.5), Color("#fbe6a6").lerp(Color("#c9a54a"), 0.4))
+			draw_rect(Rect2(1, 1 + h * 0.5, w, h * 0.5), Color("#c9a54a").lerp(Color("#8a6020"), 0.5))
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#b0802e"), false, 1.0)
+
+
+## A postcard slot on the dashboard: dashed outline, a teal stamp once collected, a red cross if missed.
+class Stamp extends Control:
+	var state := 0
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(15, 11)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		match state:
+			1:
+				draw_rect(r.grow(1.5), Color(0.25, 0.69, 0.66, 0.4))
+				draw_rect(r, Color("#2f9a92"))
+				draw_rect(r, Color("#c8f0e8"), false, 1.0)
+				# a tiny envelope
+				var a := Vector2(3, 3)
+				var b := size - Vector2(3, 3)
+				draw_rect(Rect2(a, b - a), Color.WHITE, false, 1.0)
+				draw_polyline(PackedVector2Array([a, Vector2(size.x * 0.5, size.y * 0.55), Vector2(b.x, a.y)]), Color.WHITE, 1.0)
+			2:
+				draw_rect(r, Color("#1a0f08"))
+				draw_rect(r, Color("#6a4a3a"), false, 1.0)
+				draw_line(Vector2(4, 2), size - Vector2(4, 2), Color("#b0402a"), 1.5)
+				draw_line(Vector2(size.x - 4, 2), Vector2(4, size.y - 2), Color("#b0402a"), 1.5)
+			_:
+				var c := Color(0.79, 0.65, 0.29, 0.6)
+				var x := 0.0
+				while x < size.x:
+					draw_line(Vector2(x, 0.5), Vector2(minf(x + 2, size.x), 0.5), c)
+					draw_line(Vector2(x, size.y - 0.5), Vector2(minf(x + 2, size.x), size.y - 0.5), c)
+					x += 4
+				var y := 0.0
+				while y < size.y:
+					draw_line(Vector2(0.5, y), Vector2(0.5, minf(y + 2, size.y)), c)
+					draw_line(Vector2(size.x - 0.5, y), Vector2(size.x - 0.5, minf(y + 2, size.y)), c)
+					y += 4

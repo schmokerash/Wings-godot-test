@@ -182,10 +182,10 @@ func _make_audio() -> void:
 	engine.volume_db = -60.0
 	add_child(engine)
 	engine.play()
-	for k in ["ring", "perfect", "miss"]:
+	for k in ["ring", "perfect", "miss", "beep", "go", "whistle", "bell", "click", "card", "fanfare", "gust", "thunder"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://assets/sfx/%s.wav" % k)
-		p.volume_db = -4.0
+		p.volume_db = 0.0
 		add_child(p)
 		sfx[k] = p
 
@@ -367,9 +367,12 @@ func _on_start() -> void:
 	Cadence.save_settings()
 	_new_session(false)
 	state = "countdown"
-	countdown = 3.99
+	countdown = 4.0
 	rpm = Cadence.input_rpm()
 	hud.show_flight(not Cadence.connected)
+	hud.flight.dash.set_flight(level.info.name, "Voo Livre · Normal")
+	hud.flight.countdown("3", S.get("obj", ""))
+	sfx.beep.play()
 	music.stop()
 	_start_music()
 
@@ -412,7 +415,7 @@ func _finish() -> void:
 	state = "landing"
 	S.land_t = 0.0
 	S.alt_at_land = S.alt
-	hud.pop("Pouso! Landing…", "small")
+	pass
 
 
 func _show_results() -> void:
@@ -455,11 +458,17 @@ func _process(dt: float) -> void:
 	if state == "countdown":
 		var before := ceili(countdown)
 		countdown -= dt
-		if ceili(countdown) != before and countdown > 0:
-			hud.pop(str(ceili(countdown)))
+		var now_n := ceili(countdown)
+		if now_n != before:
+			if now_n >= 2:
+				hud.flight.countdown(str(now_n - 1), S.get("obj", ""))
+				sfx.beep.play()
+			elif now_n == 1:
+				hud.flight.countdown("CONTATO!", S.get("obj", ""))
+				sfx.go.play()
 		if countdown <= 0:
 			state = "flying"
-			hud.pop("VAI!")
+			hud.flight.countdown("")
 
 	var advancing: bool = (state == "flying") or (S.demo and state != "paused")
 	if advancing:
@@ -537,11 +546,9 @@ func _process(dt: float) -> void:
 
 	# engine note follows the cadence
 	var eng_on: bool = live or state == "landing" or S.demo
-	engine.pitch_scale = clampf(0.45 + rpm / 95.0, 0.35, 2.2)
-	var vol := 0.04 + 0.22 * clampf(rpm / 120.0, 0.0, 1.0) if eng_on else 0.0
-	if S.demo:
-		vol *= 0.4
-	engine.volume_db = linear_to_db(maxf(vol, 0.0001))
+	engine.pitch_scale = clampf((34.0 + rpm * 0.65) / 73.0, 0.3, 2.5)
+	var vol: float = (0.03 + minf(rpm, 140.0) / 140.0 * 0.05) * 2.2 if (eng_on and not S.demo) else 0.0
+	engine.volume_db = lerpf(engine.volume_db, linear_to_db(maxf(vol, 0.0001)), minf(1.0, dt * 4.0))
 
 	if not S.demo:
 		_update_hud(dist)
@@ -557,8 +564,6 @@ func _phases() -> void:
 			break
 	if pi != S.phase_i:
 		S.phase_i = pi
-		if pi >= 0 and S.phases[pi].label != "":
-			hud.pop(S.phases[pi].label, "small")
 
 
 func _sights(dist: float, quiet := false) -> void:
@@ -571,7 +576,7 @@ func _sights(dist: float, quiet := false) -> void:
 			if S.shown.get(i, -999) != lap:
 				S.shown[i] = lap
 				if not quiet:
-					hud.caption(sg.name, sg.sub)
+					S.cap = {"name": sg.name, "sub": sg.sub, "until": Time.get_ticks_msec() + 4500}
 
 
 # ---------------------------------------------------------------- rings
@@ -640,21 +645,88 @@ func _judge_rings(dist: float) -> void:
 			if r.mesh:
 				(r.mesh as MeshInstance3D).material_override = ring_miss_mat
 			sfx.miss.play()
-			hud.pop("▲ faster" if S.alt < alt_from_rpm(r.rpm) else "▼ easier", "bad")
+			hud.pop("▲ faster" if S.alt < alt_from_rpm(r.rpm) else "▼ easier", "small bad")
 
 
 func _next_ring() -> Variant:
-	if S.next < S.rings.size():
-		return S.rings[S.next]
+	for k in range(S.next, S.rings.size()):
+		if S.rings[k].state == 0:
+			return S.rings[k]
 	return null
 
 
+## Altitude on the altimeter's 0-200 scale (HD ALT_M).
+func _alt_m(a: float) -> float:
+	return (a - ALT_MIN) / (ALT_MAX - ALT_MIN) * 200.0
+
+
+## The HD updateHud(): dials every frame, the dashboard text a few times a second.
 func _update_hud(dist: float) -> void:
+	var fh := hud.flight
 	var nr = _next_ring()
-	var tgt := -1.0
+	var tr := -1.0
 	if nr != null:
-		tgt = nr.rpm
+		tr = nr.rpm
+	var tol_rpm := HIT_TOL * (Cadence.high - Cadence.low) / ALT_SPAN
+	fh.dial.big_text = str(roundi(rpm))
+	fh.dial.set_state(rpm, tr, tol_rpm)
+	var status := ""
+	var st_col := Dial.INKC
+	var tgt_m := -1.0
+	if tr > 0:
+		var ra := alt_from_rpm(tr)
+		tgt_m = _alt_m(ra)
+		var d: float = ra - S.alt
+		status = "ON LINE" if absf(d) <= HIT_TOL else ("▲ FASTER" if d > 0 else "▼ EASIER")
+		st_col = Color("#2f6a2a") if absf(d) <= HIT_TOL else Color("#8c2f1f")
+	fh.alti.status = status
+	fh.alti.status_col = st_col
+	fh.alti.foot = "%d m a.s.l." % roundi(level.base_at(dist) + S.alt)
+	fh.alti.set_state(_alt_m(S.alt), tgt_m, HIT_TOL / (ALT_MAX - ALT_MIN) * 200.0)
+	fh.set_sim(Cadence.sim, not Cadence.connected)
+
+	var now := Time.get_ticks_msec()
+	if now - int(S.get("hud_ms", 0)) < 120:
+		return
+	S.hud_ms = now
+	var dash := fh.dash
+	dash.set_progress(S.t, S.dur, "%s / %s" % [_fmt(S.t), _fmt(S.dur)])
+	dash.set_score(S.score)
+	dash.set_rings("◯ %d / %d" % [S.hits, S.next], S.get("cards_state", []))
 	var mult := mini(5, 1 + S.combo / 5)
-	hud.set_flight(rpm, tgt, S.score, S.combo, mult, maxf(0.0, S.dur - S.t), dist / 1000.0,
-		(S.alt - ALT_MIN) / (ALT_MAX - ALT_MIN), (alt_from_rpm(tgt) - ALT_MIN) / (ALT_MAX - ALT_MIN) if tgt > 0 else -1.0,
-		Cadence.connected)
+	dash.set_combo(("combo %d · ×%d" % [S.combo, mult]) if S.combo >= 3 else "")
+	var key: String = playlist[track_i % playlist.size()] if playlist.size() > 0 else ""
+	dash.set_tune(("♪ " + str(level.info.music.titles.get(key, key))) if (Cadence.music and music.playing) else "")
+	# centre of the dashboard: status first, then landmarks
+	var main := ""
+	var tim := ""
+	var sub := ""
+	var cls := ""
+	var ph = S.phases[S.phase_i] if S.phase_i >= 0 and S.phase_i < S.phases.size() else null
+	var cap = S.get("cap")
+	if cap != null and now > int(cap.until):
+		cap = null
+	if state == "landing":
+		main = "POUSANDO"
+		sub = "landing · ease off and enjoy the crowd"
+	elif ph != null and ph.kind != "main" and ph.label != "":
+		main = ph.label
+		tim = _fmt(ph.t1 - S.t)
+		match ph.kind:
+			"sprint":
+				cls = "sprint"
+			"climb":
+				cls = "climb"
+				sub = "add resistance ▲ · hold steady"
+			"ridge":
+				sub = "ease resistance ▼"
+			"rest":
+				sub = "spin easy · breathe"
+	if cap != null:
+		if main != "":
+			sub = "⟡ " + cap.name
+		else:
+			main = str(cap.name).to_upper()
+			sub = cap.sub
+			cls = "loc"
+	dash.set_banner(main, sub, cls, tim)

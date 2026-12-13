@@ -1,0 +1,84 @@
+class_name WOB
+extends RefCounted
+## Shared look for the UI: the HD edition's 1926 palette, fonts and panel styles.
+## Sizes are the HD game's CSS pixels at phone size (the project canvas is 960 x 432).
+
+const INK := Color("#1b1410")
+const CREAM := Color("#f2e6c9")
+const PAPER := Color("#efe4c8")
+const GOLD := Color("#c9a54a")
+const GOLD2 := Color("#e8c96a")
+const BRASS := Color("#b0802e")
+const RED := Color("#8c2f1f")
+const GREEN := Color("#2f5b3e")
+const TEAL := Color("#2f9a92")
+const DARK := Color("#120c08")
+const FLAP_TEXT := Color("#f6ecd4")
+const COMBO := Color("#ffd77a")
+const TUNE := Color("#e8c878")
+
+static var _fonts := {}
+
+
+## deco = Limelight (titles, numbers), type = Special Elite (typewriter body), menu = Josefin Sans semibold
+static func font(kind: String, spacing_em := 0.0, size_hint := 16) -> Font:
+	var key := "%s|%.3f|%d" % [kind, spacing_em, size_hint]
+	if _fonts.has(key):
+		return _fonts[key]
+	var path: String = {
+		"deco": "res://assets/fonts/Limelight.woff2",
+		"type": "res://assets/fonts/SpecialElite.woff2",
+		"menu": "res://assets/fonts/JosefinSans-SemiBold.woff2",
+		"menu_bold": "res://assets/fonts/JosefinSans-Bold.woff2",
+		"menu_regular": "res://assets/fonts/JosefinSans-Regular.woff2",
+	}[kind]
+	var base := load(path) as FontFile
+	var f: Font = base
+	if spacing_em != 0.0:
+		var v := FontVariation.new()
+		v.base_font = base
+		v.spacing_glyph = roundi(spacing_em * size_hint)
+		f = v
+	_fonts[key] = f
+	return f
+
+
+static func label(text: String, kind: String, size: int, col: Color, spacing_em := 0.0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font(kind, spacing_em, size))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+## text-shadow: 0 1px 0 #000 (the dashboard's engraved look)
+static func engrave(l: Label, dy := 1, col := Color(0, 0, 0, 1)) -> Label:
+	l.add_theme_color_override("font_shadow_color", col)
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", dy)
+	return l
+
+
+static func box(bg: Color, border := Color(0, 0, 0, 0), bw := 0, radius := 0, pad := 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(pad)
+	s.anti_aliasing = true
+	return s
+
+
+## The dark, gold-edged icon button (.iconbtn).
+static func icon_button_styles(b: Button) -> void:
+	var n := box(Color("#120c08d0"), GOLD, 2)
+	var h := box(Color("#2a1a0ed8"), GOLD2, 2)
+	var p := box(Color("#3a2414"), GOLD2, 2)
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", h)
+	b.add_theme_stylebox_override("pressed", p)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.focus_mode = Control.FOCUS_NONE
