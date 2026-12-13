@@ -7,7 +7,7 @@ extends Control
 
 signal pause_pressed
 
-const H := 80.0
+const H := 88.0
 const LEATHER := 0.0
 const STATE_COLS := {
 	"": [Color("#1c130c"), Color("#0c0705")],
@@ -83,28 +83,30 @@ func _ready() -> void:
 	add_child(row)
 
 	# ---- left: city, title, progress, tune
-	var left := _cell(17, 9, 1.0)
+	var left := _cell(17, 9, 1.3)
 	row.add_child(left)
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 1)
 	lv.alignment = BoxContainer.ALIGNMENT_CENTER
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(lv)
-	var plate := _plate(20, 3)
-	(plate.get_theme_stylebox("panel") as StyleBoxTexture).content_margin_top = 6
-	plate.size_flags_horizontal = Control.SIZE_FILL
-	lv.add_child(plate)
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", -2)
-	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.add_child(pv)
-	city_l = WOB.label("", "deco", 11, Color("#241808"), 0.04)
-	city_l.clip_text = true
-	pv.add_child(city_l)
-	title_l = WOB.label("", "type", 9, Color("#2e2010"))
-	title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lv.add_child(top)
+	var plate := _plate(28, 7)
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	top.add_child(plate)
+	city_l = WOB.label("", "deco", 13, Color("#241808"), 0.06)
+	city_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	plate.add_child(city_l)
+	title_l = WOB.engrave(WOB.label("", "type", 10, WOB.CREAM))
+	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title_l.size_flags_vertical = Control.SIZE_FILL
 	title_l.clip_text = true
-	pv.add_child(title_l)
+	title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	top.add_child(title_l)
 	var pr := HBoxContainer.new()
 	pr.add_theme_constant_override("separation", 8)
 	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -128,7 +130,7 @@ func _ready() -> void:
 	tune_plate.get_child(0).add_child(tune_l)
 
 	# ---- centre: the display window with the split-flap board
-	var mid := _cell(2, 2, 1.6)
+	var mid := _cell(2, 2, 1.3)
 	mid.add_theme_constant_override("margin_top", 4)
 	mid.add_theme_constant_override("margin_bottom", 4)
 	row.add_child(mid)
@@ -189,9 +191,9 @@ func _ready() -> void:
 	rr.add_theme_constant_override("separation", 5)
 	rr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rv.add_child(rr)
-	rings_win = _window("ANÉIS")
+	rings_win = _window("RINGS")
 	rr.add_child(rings_win)
-	rings_l = WOB.label("", "type", 11, WOB.FLAP_TEXT)
+	rings_l = WOB.label("", "type", 12, WOB.FLAP_TEXT)
 	rings_win.get_child(0).add_child(rings_l)
 	cards_win = _window("POSTAIS")
 	rr.add_child(cards_win)
@@ -205,13 +207,12 @@ func _ready() -> void:
 	gap_bar.visible = false
 	rv.add_child(gap_bar)
 	# the combo appears on a brass tag only while you're on one
-	combo_plate = _plate(16, -2)
+	combo_plate = _window("COMBO")
 	combo_plate.size_flags_horizontal = Control.SIZE_SHRINK_END
 	combo_plate.visible = false
 	rv.add_child(combo_plate)
-	combo_l = WOB.label("", "menu_bold", 10, Color("#241808"), 0.1)
-	combo_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	combo_plate.add_child(combo_l)
+	combo_l = WOB.label("", "type", 12, WOB.COMBO)
+	combo_plate.get_child(0).add_child(combo_l)
 
 	# ---- pause
 	var pc := CenterContainer.new()
@@ -235,10 +236,10 @@ func _ready() -> void:
 func _window(caption: String) -> PanelContainer:
 	var pc := PanelContainer.new()
 	var sb := WOB.box(Color("#0c0806"), Color("#a8823a"), 1, 2)
-	sb.content_margin_left = 5
-	sb.content_margin_right = 6
-	sb.content_margin_top = 0
-	sb.content_margin_bottom = 0
+	sb.content_margin_left = 6
+	sb.content_margin_right = 7
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
 	sb.shadow_color = Color(0, 0, 0, 0.5)
 	sb.shadow_size = 2
 	sb.shadow_offset = Vector2(0, 1)
@@ -248,7 +249,7 @@ func _window(caption: String) -> PanelContainer:
 	h.add_theme_constant_override("separation", 5)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.add_child(h)
-	var cap := WOB.label(caption, "menu_bold", 7, WOB.GOLD, 0.14)
+	var cap := WOB.label(caption, "menu_bold", 8, WOB.GOLD, 0.12)
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cap.size_flags_vertical = Control.SIZE_FILL
 	h.add_child(cap)
@@ -327,7 +328,7 @@ func set_score(v: int) -> void:
 
 
 func set_rings(text: String, cards: Array) -> void:
-	var cap := "ANÉIS"
+	var cap := "RINGS"
 	var val := text.trim_prefix("◯ ")
 	if text.begins_with("O CORVO · "):
 		cap = "O CORVO"
@@ -356,7 +357,15 @@ func set_chase(on: bool, frac := 0.0, col := Color(0, 0, 0, 0)) -> void:
 
 
 func set_combo(text: String) -> void:
-	combo_l.text = text.to_upper()
+	# "combo 4 · ×1" -> caption COMBO, value "4 · ×1"; chase lines keep their own caption
+	var cap := "COMBO"
+	var val := text
+	if text.begins_with("combo "):
+		val = text.trim_prefix("combo ")
+	elif text != "":
+		cap = "O CORVO"
+	(combo_plate.get_meta("cap") as Label).text = cap
+	combo_l.text = val
 	combo_plate.visible = text != ""
 
 
@@ -416,7 +425,7 @@ class Stamp extends Control:
 	var state := 0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(15, 11)
+		custom_minimum_size = Vector2(19, 14)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
