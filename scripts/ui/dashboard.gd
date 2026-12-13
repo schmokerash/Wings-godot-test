@@ -177,6 +177,10 @@ func _ready() -> void:
 	pc.add_child(pause_b)
 
 	resized.connect(_layout)
+	# each panel's shader needs its own pixel size; on phones the centre window is sized after the
+	# dashboard, so update on each one's own resize too (a zero size made the window transparent)
+	wood.resized.connect(_layout)
+	inset.resized.connect(_layout)
 	_layout.call_deferred()
 	set_banner("", "", "", "")
 
