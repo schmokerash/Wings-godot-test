@@ -7,8 +7,8 @@ extends Control
 
 signal pause_pressed
 
-const H := 94.0
-const LEATHER := 14.0
+const H := 80.0
+const LEATHER := 0.0
 const STATE_COLS := {
 	"": [Color("#1c130c"), Color("#0c0705")],
 	"sprint": [Color("#8a2414"), Color("#4a0f08")],
@@ -34,6 +34,9 @@ var odo: Odometer
 var rings_l: Label
 var stamps: HBoxContainer
 var combo_l: Label
+var combo_plate: Control
+var rings_win: Control
+var cards_win: Control
 var gap_bar: ProgressStrip
 var pause_b: IconBtn
 
@@ -88,6 +91,7 @@ func _ready() -> void:
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(lv)
 	var plate := _plate(20, 3)
+	(plate.get_theme_stylebox("panel") as StyleBoxTexture).content_margin_top = 6
 	plate.size_flags_horizontal = Control.SIZE_FILL
 	lv.add_child(plate)
 	var pv := VBoxContainer.new()
@@ -97,7 +101,7 @@ func _ready() -> void:
 	city_l = WOB.label("", "deco", 11, Color("#241808"), 0.04)
 	city_l.clip_text = true
 	pv.add_child(city_l)
-	title_l = WOB.label("", "type", 10, Color("#2e2010"))
+	title_l = WOB.label("", "type", 9, Color("#2e2010"))
 	title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_l.clip_text = true
 	pv.add_child(title_l)
@@ -112,14 +116,16 @@ func _ready() -> void:
 	pr.add_child(bar)
 	time_l = WOB.engrave(WOB.label("", "type", 11, WOB.CREAM))
 	pr.add_child(time_l)
-	tune_plate = _plate(18, -1)
+	# the gramophone window: what's playing, clearly a song
+	tune_plate = _window("♫ NOW PLAYING")
 	tune_plate.size_flags_horizontal = Control.SIZE_FILL
 	tune_plate.visible = false
 	lv.add_child(tune_plate)
-	tune_l = WOB.label("", "type", 9, Color("#2e2010"))
+	tune_l = WOB.label("", "type", 10, WOB.FLAP_TEXT)
 	tune_l.clip_text = true
+	tune_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tune_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	tune_plate.add_child(tune_l)
+	tune_plate.get_child(0).add_child(tune_l)
 
 	# ---- centre: the display window with the split-flap board
 	var mid := _cell(2, 2, 1.6)
@@ -177,26 +183,35 @@ func _ready() -> void:
 	odo = Odometer.new(5, 16)
 	odo.size_flags_horizontal = Control.SIZE_SHRINK_END
 	rv.add_child(odo)
+	# small brass-rimmed counter windows: rings (or O Corvo's distance) and the postcard slots
 	var rr := HBoxContainer.new()
 	rr.alignment = BoxContainer.ALIGNMENT_END
 	rr.add_theme_constant_override("separation", 5)
 	rr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rv.add_child(rr)
-	rings_l = WOB.engrave(WOB.label("", "type", 11, WOB.CREAM))
-	rr.add_child(rings_l)
+	rings_win = _window("ANÉIS")
+	rr.add_child(rings_win)
+	rings_l = WOB.label("", "type", 11, WOB.FLAP_TEXT)
+	rings_win.get_child(0).add_child(rings_l)
+	cards_win = _window("POSTAIS")
+	rr.add_child(cards_win)
 	stamps = HBoxContainer.new()
 	stamps.add_theme_constant_override("separation", 3)
 	stamps.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rr.add_child(stamps)
+	cards_win.get_child(0).add_child(stamps)
 	gap_bar = ProgressStrip.new()
 	gap_bar.custom_minimum_size = Vector2(110, 4)
 	gap_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
 	gap_bar.visible = false
 	rv.add_child(gap_bar)
-	combo_l = WOB.engrave(WOB.label("", "type", 11, WOB.COMBO))
-	combo_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	combo_l.custom_minimum_size.y = 15
-	rv.add_child(combo_l)
+	# the combo appears on a brass tag only while you're on one
+	combo_plate = _plate(16, -2)
+	combo_plate.size_flags_horizontal = Control.SIZE_SHRINK_END
+	combo_plate.visible = false
+	rv.add_child(combo_plate)
+	combo_l = WOB.label("", "menu_bold", 10, Color("#241808"), 0.1)
+	combo_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combo_plate.add_child(combo_l)
 
 	# ---- pause
 	var pc := CenterContainer.new()
@@ -214,6 +229,31 @@ func _ready() -> void:
 	inset.resized.connect(_layout)
 	_layout.call_deferred()
 	set_banner("", "", "", "")
+
+
+## A small dark instrument window with a brass rim and an engraved gold caption on the left.
+func _window(caption: String) -> PanelContainer:
+	var pc := PanelContainer.new()
+	var sb := WOB.box(Color("#0c0806"), Color("#a8823a"), 1, 2)
+	sb.content_margin_left = 5
+	sb.content_margin_right = 6
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 2
+	sb.shadow_offset = Vector2(0, 1)
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 5)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(h)
+	var cap := WOB.label(caption, "menu_bold", 7, WOB.GOLD, 0.14)
+	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cap.size_flags_vertical = Control.SIZE_FILL
+	h.add_child(cap)
+	pc.set_meta("cap", cap)
+	return pc
 
 
 ## A brass nameplate (assets/ui/plate.png) that holds a label, its screw-hole ends kept intact.
@@ -275,9 +315,11 @@ func set_progress(t: float, dur: float, text: String) -> void:
 
 
 func set_tune(text: String) -> void:
-	if tune_l.text != text:
-		tune_l.text = text
-	tune_plate.visible = text != ""
+	var t := text.trim_prefix("♪ ")
+	t = ("“%s”" % t) if t != "" else ""
+	if tune_l.text != t:
+		tune_l.text = t
+	tune_plate.visible = t != ""
 
 
 func set_score(v: int) -> void:
@@ -285,7 +327,14 @@ func set_score(v: int) -> void:
 
 
 func set_rings(text: String, cards: Array) -> void:
-	rings_l.text = text
+	var cap := "ANÉIS"
+	var val := text.trim_prefix("◯ ")
+	if text.begins_with("O CORVO · "):
+		cap = "O CORVO"
+		val = text.trim_prefix("O CORVO · ")
+	(rings_win.get_meta("cap") as Label).text = cap
+	rings_l.text = val
+	cards_win.visible = cards.size() > 0
 	if stamps.get_child_count() != cards.size():
 		for c in stamps.get_children():
 			c.queue_free()
@@ -307,7 +356,8 @@ func set_chase(on: bool, frac := 0.0, col := Color(0, 0, 0, 0)) -> void:
 
 
 func set_combo(text: String) -> void:
-	combo_l.text = text
+	combo_l.text = text.to_upper()
+	combo_plate.visible = text != ""
 
 
 ## Centre board. Changing main text or style flips the letters; sub and timer just update.
