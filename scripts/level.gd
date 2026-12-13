@@ -369,10 +369,19 @@ func _build_prims() -> void:
 	var bytes := FileAccess.get_file_as_bytes(DATA_DIR + info.city + "_prims.bin")
 	var bmat := ShaderMaterial.new()
 	bmat.shader = load("res://shaders/building.gdshader")
-	bmat.set_shader_parameter("fac_ny", load("res://assets/textures/fac_newyork.jpg"))
-	bmat.set_shader_parameter("fac_lon", load("res://assets/textures/fac_london.jpg"))
-	bmat.set_shader_parameter("roof_flat", load("res://assets/textures/roof_flat.jpg"))
-	bmat.set_shader_parameter("roof_slate", load("res://assets/textures/roof_slate.jpg"))
+	bmat.set_shader_parameter("facades", load("res://assets/textures/arrays/facades.jpg"))
+	bmat.set_shader_parameter("roofs", load("res://assets/textures/arrays/roofs.jpg"))
+	var fcfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/facades.json"))
+	var finfo := PackedVector3Array()
+	for f in fcfg.facades:
+		finfo.append(Vector3(f.tile, f.grid[0], f.grid[1]))
+	finfo.resize(24)
+	var rtile := PackedFloat32Array()
+	for r in fcfg.roofs:
+		rtile.append(r.tile)
+	rtile.resize(8)
+	bmat.set_shader_parameter("fac_info", finfo)
+	bmat.set_shader_parameter("roof_tile", rtile)
 	var fmat := bmat.duplicate() as ShaderMaterial
 	fmat.set_shader_parameter("far_fade", 1.0)
 	building_mats = [bmat, fmat]

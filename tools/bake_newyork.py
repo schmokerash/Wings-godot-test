@@ -228,9 +228,14 @@ def main():
     # every primitive: kind, x, y(base), z, sx, sy, sz, ry, r, g, b, fac
     KINDS = ['box', 'fbox', 'pyr', 'gable', 'cyl', 'cone', 'ico', 'tree', 'far']
     prims = {k: [] for k in KINDS}
-    FL = {'newyork': 3, 'london': 1, 'flat': 9, 'slate': 7}
-    FAC_NY = FL['newyork'] + 16 * FL['flat']
-    FAC_LON = FL['london'] + 16 * FL['slate']
+    # facade and roof slices (data/facades.json); a primitive's fac = facade + 32 * roof
+    _fc = json.load(open(os.path.join(OUT, 'facades.json')))
+    FI = {f['name']: i for i, f in enumerate(_fc['facades'])}
+    RI = {r['name']: i for i, r in enumerate(_fc['roofs'])}
+    def FAC(f, r='flat'): return FI[f] + 32 * RI[r]
+    def hsh(x, z):  # position hash: picks a style without disturbing the HD layout's random sequence
+        v = math.sin(x * 12.9898 + z * 78.233) * 43758.5453
+        return v - math.floor(v)
 
     def add(kind, col, x, y, z, sx, sy, sz, ry=0.0, fac=0):
         r, g, b = hexcol(col) if isinstance(col, str) else col
@@ -459,8 +464,8 @@ def main():
             ry = math.atan2(-gx_, -gz_)
             w = 34 + rnd() * 26; h = 8 + rnd() * 7; d = 16 + rnd() * 8
             col = pick(rnd, ['#6a3a2e', '#7a4a3a', '#5a4a40', '#8a5a44'])
-            add('fbox', col, x, g, z, w, h, d, ry, FL['london'] + 16 * FL['flat'])
-            add('fbox', col, x, g + h, z, w + .5, .8, d + .5, ry, FL['london'] + 16 * FL['flat'])
+            add('fbox', col, x, g, z, w, h, d, ry, FAC('warehouse'))
+            add('fbox', col, x, g + h, z, w + .5, .8, d + .5, ry, FAC('warehouse'))
             nb += 1
             continue
         ry = -.506
@@ -470,15 +475,19 @@ def main():
             h = 40 + rnd() ** 1.4 * 170 if tall else 18 + rnd() * 30
             w = 16 + rnd() * 14
             col = pick(rnd, ['#c9bfae', '#b5a892', '#d8cbb0', '#9a8e7e', '#c4a890'])
+            q = hsh(x, z)
             if h > 70 and rnd() < .55:
-                pDeco(x, g, z, ry, w, h, col, FAC_NY)
+                pDeco(x, g, z, ry, w, h, col, FAC('ny_deco'))
             else:
                 d = w * (.8 + rnd() * .4); rnd()
-                pBlock(x, g, z, ry, w, h, d, col, FAC_NY)
+                if h > 70: f = 'ny_deco' if q < .6 else 'ny_brick'
+                elif h > 36: f = 'ny_brick' if q < .55 else 'ny_castiron'
+                else: f = ('ny_brick', 'ny_castiron', 'ny_brownstone')[int(q * 3)]
+                pBlock(x, g, z, ry, w, h, d, col, FAC(f))
         else:
             wall = pick(rnd, ['#8a4a3a', '#94523e', '#7a4a3a'])
             w = 9 + rnd() * 5; h = 8 + rnd() * 5
-            pHouse(x, g, z, ry, wall, '#4a4a50', w, 12, h, FAC_LON)
+            pHouse(x, g, z, ry, wall, '#4a4a50', w, 12, h, FAC('ny_brownstone' if hsh(x, z) < .6 else 'ny_brick', 'slate'))
         nb += 1
 
     # beyond the detailed streets, the cheap carpet of blocks out to the horizon
@@ -496,7 +505,7 @@ def main():
         w = GRID * (.55 + rnd() * .3)
         d = w * (.8 + rnd() * .4)
         col = [min(1, max(0, v * (1 + (rnd() - .5) * .16))) for v in hexcol(pick(rnd, FARC))]
-        add('far', col, x, terrainH(x, z) - 1, z, w, h, d, -.506, FAC_NY if man else FAC_LON)
+        add('far', col, x, terrainH(x, z) - 1, z, w, h, d, -.506, FAC('ny_brick' if (not man or hsh(x, z) < .6) else 'ny_castiron') if man else FAC('ny_brownstone'))
         nf += 1
 
     # finger piers with their sheds
@@ -608,8 +617,7 @@ def main():
         for x, y, z, sx, sy, sz, ry, r, g, b, fac in prims[k]:
             row = xform(x, y, z, sx, sy, sz, ry) + [r, g, b, 1]
             if k in ('fbox', 'far'):
-                fl, rl = int(fac) % 16, int(fac) // 16
-                row += [1.0 if fl == FL['london'] else 0.0, 1.0 if rl == FL['slate'] else 0.0, 0, 0]
+                row += [float(int(fac) % 32), float(int(fac) // 32), 0, 0]
             rows.append(row)
         bufs[k] = rows
     layout = []

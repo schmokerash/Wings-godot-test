@@ -1,19 +1,20 @@
-// City buildings: facade textures on the walls, roof textures on top, mapped in world space
-// (a port of the HD edition's cityMat). Instance custom data: r = facade (0 New York, 1 London brick),
-// g = roof (0 flat tar, 1 slate). Instance colour tints the texture lightly.
+// City buildings: facade and roof textures from two texture arrays (slice order in data/facades.json),
+// mapped from each box's own corner so windows line up with the ground and the building edges.
+// Instance custom data: r = facade slice, g = roof slice. Instance colour tints the texture lightly.
 shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 
-uniform sampler2D fac_ny : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D fac_lon : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D roof_flat : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D roof_slate : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray facades : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray roofs : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 fac_info[24];   // x = tile metres, y = bays, z = floors per tile
+uniform float roof_tile[8];
 uniform float far_fade = 0.0; // 1 on the far carpet: textures blend into the plain block colour with distance
 uniform float night = 0.0;    // 1 at night: a share of the windows are lit
 
 varying vec3 wp;
 varying vec3 wn;
-varying vec4 cust;
+varying vec2 fuv;      // facade coordinates in metres from the box's bottom corner
+varying flat ivec2 slice;
 varying vec3 tint;
 
 vec3 to_linear(vec3 c) { return pow(c, vec3(2.2)); }
@@ -21,7 +22,11 @@ vec3 to_linear(vec3 c) { return pow(c, vec3(2.2)); }
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	cust = INSTANCE_CUSTOM;
+	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	// unit box: x and z in -0.5..0.5, y in 0..1; walk round the faces so neighbouring faces don't mirror
+	float u = abs(NORMAL.z) > 0.5 ? (VERTEX.x * sign(NORMAL.z) + 0.5) * sc.x : (-VERTEX.z * sign(NORMAL.x) + 0.5) * sc.z;
+	fuv = vec2(u, VERTEX.y * sc.y);
+	slice = ivec2(int(INSTANCE_CUSTOM.r + 0.5), int(INSTANCE_CUSTOM.g + 0.5));
 	tint = COLOR.rgb;
 }
 
@@ -31,21 +36,21 @@ void fragment() {
 	float k;
 	float lit = 0.0;
 	if (abs(n.y) < 0.45) {
-		vec2 hz = normalize(vec2(-n.z, n.x) + 1e-5);
-		float sc = cust.r > 0.5 ? 10.0 : 14.4;
-		vec2 uv = vec2(dot(wp.xz, hz), -wp.y) / sc;
-		tc = cust.r > 0.5 ? texture(fac_lon, uv).rgb : texture(fac_ny, uv).rgb;
-		k = 0.15;
+		vec3 fi = fac_info[clamp(slice.x, 0, 23)];
+		// texture v runs down the image: the image's bottom edge sits on the box's base
+		vec2 uv = vec2(fuv.x, -fuv.y) / fi.x;
+		tc = texture(facades, vec3(uv, float(slice.x))).rgb;
+		k = 0.12;
 		if (night > 0.0) {
 			// windows are the dark parts of the facade; light about a quarter of them, warm or amber
-			vec2 cell = floor(uv * vec2(6.0, 5.0));
+			vec2 cell = floor(uv * fi.yz);
 			float r = fract(sin(dot(cell + floor(wp.xz / 37.0), vec2(12.9898, 78.233))) * 43758.5453);
 			float win = smoothstep(0.32, 0.14, dot(tc, vec3(0.3333)));
 			lit = win * step(r, 0.27) * (r < 0.135 ? 1.0 : 0.7);
 		}
 	} else {
-		float sc = cust.g > 0.5 ? 4.5 : 12.0;
-		tc = cust.g > 0.5 ? texture(roof_slate, wp.xz / sc).rgb : texture(roof_flat, wp.xz / sc).rgb;
+		int ri = clamp(slice.y, 0, 7);
+		tc = texture(roofs, vec3(wp.xz / roof_tile[ri], float(ri))).rgb;
 		k = 0.1;
 	}
 	vec3 lc = to_linear(tint);
