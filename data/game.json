@@ -1,0 +1,963 @@
+{
+ "missions": [
+  {
+   "id": "m1",
+   "city": "palmira",
+   "mode": "normal",
+   "mins": 5,
+   "title": "Primeiro Voo",
+   "en": "First Flight",
+   "obj": "Thread the golden rings over the coffee fields. Match the cadence on each ring.",
+   "lines": [
+    [
+     "bento",
+     "Bom dia, aviador! The Libélula is ready — wings stitched, chain oiled, and not one drop of petrol aboard."
+    ],
+    [
+     "lulu",
+     "Lulu Ferraz, A Gazeta Aérea. My readers want to know: can a bicycle truly fly?",
+     "2"
+    ],
+    [
+     "you",
+     "Only one way to find out, Dona Lulu.",
+     "2"
+    ],
+    [
+     "bento",
+     "Pedal harder and she climbs. Ease off and she glides down. Simples assim!"
+    ],
+    [
+     "bento",
+     "Every golden ring shows a cadence. Match the number and you'll thread it like a needle. Vai!"
+    ]
+   ]
+  },
+  {
+   "id": "m2",
+   "city": "ouropreto",
+   "mode": "normal",
+   "mins": 6,
+   "title": "Os Sinos",
+   "en": "The Bells of Ouro Preto",
+   "obj": "Climb and dip with the rings over the hills and churches of Ouro Preto.",
+   "lines": [
+    [
+     "lulu",
+     "Ouro Preto is ringing every church bell in town for you. Every last one."
+    ],
+    [
+     "bento",
+     "These hills rise and fall like a hymn, and the rings will do the same. Climb, dip, climb again."
+    ],
+    [
+     "you",
+     "Like pedalling these cobbled streets — only higher."
+    ],
+    [
+     "bento",
+     "Smooth legs through the changes. Don't stamp on the pedals. Spin them."
+    ]
+   ]
+  },
+  {
+   "id": "m3",
+   "city": "petropolis",
+   "mode": "hill",
+   "mins": 8,
+   "title": "Subida da Serra",
+   "en": "The Mountain Climb",
+   "obj": "Climb the Serra. Add resistance on each CLIMB and hold your cadence steady.",
+   "lines": [
+    [
+     "bento",
+     "The road to Petrópolis climbs the whole Serra. Today, so do we."
+    ],
+    [
+     "bento",
+     "When I shout CLIMB, turn your resistance up a notch and hold the cadence steady. On the ridges, ease it back."
+    ],
+    [
+     "lulu",
+     "The old emperor summered up here to escape the heat. You'll be making plenty of your own."
+    ],
+    [
+     "you",
+     "Steady legs, steady wings."
+    ]
+   ]
+  },
+  {
+   "id": "m4",
+   "city": "rio",
+   "mode": "normal",
+   "mins": 8,
+   "title": "Baía de Guanabara",
+   "en": "Guanabara Bay",
+   "obj": "Fly the bay past the Sugarloaf and save some legs for the finish.",
+   "lines": [
+    [
+     "lulu",
+     "Half of Rio is on Copacabana beach under a parasol, waiting for you.",
+     "2"
+    ],
+    [
+     "bento",
+     "Sea breeze, the Sugarloaf, and the whole Capital watching. No pressure, hein?"
+    ],
+    [
+     "you",
+     "Then let's give them a show.",
+     "2"
+    ],
+    [
+     "bento",
+     "Long flight today. Find a rhythm you can hold and save something for the end."
+    ]
+   ]
+  },
+  {
+   "id": "m5",
+   "city": "saopaulo",
+   "mode": "hiit",
+   "preset": "30/30",
+   "title": "Hora do Rush",
+   "en": "Rush Hour",
+   "obj": "Sprint for the high rings at every whistle, then spin easy until the next one.",
+   "lines": [
+    [
+     "lulu",
+     "São Paulo never stops — factories, trams, and a new skyscraper every week."
+    ],
+    [
+     "bento",
+     "When the factory whistle blows, you SPRINT. High rings, fast legs. When it stops, spin easy and breathe."
+    ],
+    [
+     "you",
+     "How many whistles?"
+    ],
+    [
+     "bento",
+     "Enough. Ha! Vamos!"
+    ]
+   ]
+  },
+  {
+   "id": "m6",
+   "city": "salvador",
+   "mode": "normal",
+   "mins": 8,
+   "title": "Cidade Alta, Cidade Baixa",
+   "en": "Upper City, Lower City",
+   "obj": "Swap between the upper city and the lower city as the rings change height.",
+   "lines": [
+    [
+     "lulu",
+     "Salvador is built on two levels: the upper city on the cliff, the lower city by the sea."
+    ],
+    [
+     "bento",
+     "And the rings will swap between them. Up with the churches, down with the fishing boats."
+    ],
+    [
+     "you",
+     "Up and down all day. My legs already miss Rio."
+    ],
+    [
+     "bento",
+     "Axé, aviador. Fly well."
+    ]
+   ]
+  },
+  {
+   "id": "m7",
+   "city": "manaus",
+   "mode": "normal",
+   "mins": 12,
+   "title": "O Encontro das Águas",
+   "en": "Meeting of the Waters",
+   "obj": "Follow the river all the way to the Teatro Amazonas.",
+   "lines": [
+    [
+     "lulu",
+     "Here the dark Rio Negro meets the sandy Solimões, and they run side by side for miles without mixing."
+    ],
+    [
+     "bento",
+     "Follow the river all the way to the Teatro Amazonas. The longest flight yet."
+    ],
+    [
+     "lulu",
+     "Make it, and you're on the front page from Belém to Porto Alegre!"
+    ],
+    [
+     "you",
+     "Then hold the presses, Dona Lulu."
+    ]
+   ]
+  }
+ ],
+ "story": [
+  {
+   "id": "s1",
+   "ch": 1,
+   "city": "rio",
+   "mode": "chase",
+   "mins": 6,
+   "title": "O Roubo",
+   "en": "The Theft",
+   "obj": "Chase O Corvo across Guanabara Bay. Ride his smoke trail and don't lose him.",
+   "news": [
+    "THIEF STRIKES RIO WORKSHOP!",
+    "Masked flyer escapes aboard a liner bound for Lisboa"
+   ],
+   "lines": [
+    [
+     "bento",
+     "Ladrão! Someone broke into the workshop. The plans for the Libélula II are gone — the ocean-crossing wing, everything!",
+     "2"
+    ],
+    [
+     "lulu",
+     "A fisherman saw a black glider leave the roof. A crow painted on its tail, he said."
+    ],
+    [
+     "you",
+     "A black glider with a crow on the tail. Which way?",
+     "2"
+    ],
+    [
+     "lulu",
+     "Out over the bay, toward the harbour. Go now and you can still catch sight of him!"
+    ],
+    [
+     "bento",
+     "This is no ring practice. Match his height, ride his smoke trail, and stay on his tail!"
+    ]
+   ],
+   "after": [
+    [
+     "lulu",
+     "He landed on the deck of the Almirante — the steamer that sailed for Lisboa tonight!",
+     "2"
+    ],
+    [
+     "bento",
+     "And look what he pinned to the workshop door. \"Some designs were never yours to keep, old friend. — O Corvo.\"",
+     "2"
+    ],
+    [
+     "bento",
+     "Old friend…? Pack the Libélula in a crate. We're crossing the Atlantic."
+    ]
+   ],
+   "sky": "dusk"
+  },
+  {
+   "id": "s2",
+   "ch": 2,
+   "city": "lisboa",
+   "mode": "normal",
+   "mins": 6,
+   "title": "Pistas no Tejo",
+   "en": "Clues on the Tagus",
+   "obj": "Follow the gold marker buoys up the Tagus and find O Corvo's boat.",
+   "news": [
+    "BRAZILIAN AVIATOR LANDS IN LISBOA",
+    "The hunt for the masked thief crosses the ocean"
+   ],
+   "lines": [
+    [
+     "lulu",
+     "Lisboa! My cousin Inês says the man in the black coat didn't stay in town. He hired a river launch at dawn and went up the Tagus."
+    ],
+    [
+     "prof",
+     "Ash Gregório, Lisbon Geographic Society. Inês tells me you're chasing a thief who calls himself O Corvo. I've marked every mooring on the Tagus on this chart for you."
+    ],
+    [
+     "bento",
+     "Obrigado, Professor. A boat on a river is easy to spot from the sky. The harbourmaster's gold buoys mark the shipping lane. Follow them and we'll check every vessel."
+    ],
+    [
+     "you",
+     "Rings for the buoys, eyes on the boats. Got it."
+    ]
+   ],
+   "after": [
+    [
+     "lulu",
+     "There — his launch, abandoned by the old tower at Belém!",
+     "2"
+    ],
+    [
+     "prof",
+     "And in the cabin, a matchbook. Hôtel du Corbeau, Paris. Corbeau is French for \"crow\", my friends.",
+     "2"
+    ],
+    [
+     "bento",
+     "Our thief has a sense of humour."
+    ],
+    [
+     "prof",
+     "Take my card. If you need anything looked up — maps, records, languages — send a telegram to Lisboa."
+    ],
+    [
+     "you",
+     "Next stop, Paris."
+    ]
+   ]
+  },
+  {
+   "id": "s3",
+   "ch": 3,
+   "city": "paris",
+   "mode": "normal",
+   "mins": 7,
+   "title": "Os Telhados de Paris",
+   "en": "The Rooftops of Paris",
+   "obj": "Fly through the balloon markers so Lulu can photograph every rooftop.",
+   "news": [
+    "PEDAL PLANE CIRCLES PARIS",
+    "Parisians crane their necks as the Libélula sweeps the rooftops"
+   ],
+   "lines": [
+    [
+     "lulu",
+     "The Hôtel du Corbeau is somewhere near Montmartre, but nobody will admit to knowing it."
+    ],
+    [
+     "lulu",
+     "So the Gazeta's Paris photographer has floated a gold marker balloon over every hotel roof on our list. Fly through each one and I'll photograph the roof below."
+    ],
+    [
+     "bento",
+     "A black glider has to land somewhere. Sooner or later, one of those roofs will be hiding it."
+    ],
+    [
+     "you",
+     "Over the Seine and up the hill. Keep that camera ready, Lulu."
+    ]
+   ],
+   "after": [
+    [
+     "you",
+     "There! On a rooftop by the river — black wings, folded!",
+     "2"
+    ],
+    [
+     "lulu",
+     "He's seen you. He's taking off toward the Eiffel Tower!",
+     "2"
+    ]
+   ]
+  },
+  {
+   "id": "s4",
+   "ch": 3,
+   "city": "paris",
+   "mode": "chase",
+   "mins": 7,
+   "title": "A Torre de Ferro",
+   "en": "The Iron Tower",
+   "obj": "Stay on O Corvo's tail around the Eiffel Tower.",
+   "news": [
+    "CHASE AROUND THE EIFFEL TOWER!",
+    "The masked flyer drops a page of stolen plans"
+   ],
+   "lines": [
+    [
+     "bento",
+     "He's running for the tower. Don't let him lose you in the girders!"
+    ],
+    [
+     "corvo",
+     "Still pedalling that old Libélula, I see. Bento always did build them sturdy… and slow.",
+     "2"
+    ],
+    [
+     "you",
+     "Slow enough to catch you, Corvo.",
+     "2"
+    ]
+   ],
+   "after": [
+    [
+     "lulu",
+     "He got away, but he dropped this — a page of the plans, scribbled in the margins."
+    ],
+    [
+     "bento",
+     "Those notes… that's not my handwriting. Somebody has been changing my wing.",
+     "2"
+    ],
+    [
+     "lulu",
+     "And here: \"Show the buyers in London.\" He's selling them!",
+     "2"
+    ]
+   ]
+  },
+  {
+   "id": "s5",
+   "ch": 4,
+   "city": "london",
+   "mode": "normal",
+   "mins": 7,
+   "title": "Nevoeiro no Tâmisa",
+   "en": "Fog on the Thames",
+   "obj": "Follow the beacon lamps through the fog to the Thames airfield.",
+   "news": [
+    "BRAZILIAN FLYER THREADS TOWER BRIDGE",
+    "Pedal plane appears out of the fog, then vanishes again"
+   ],
+   "lines": [
+    [
+     "lulu",
+     "London, and a fog thick enough to spread on toast. A friend at The Times will let me search their archive — but first we have to land."
+    ],
+    [
+     "bento",
+     "The Thames airfield has lit gold beacon lamps along the river to guide flyers in. In fog like this, they're the only safe way down."
+    ],
+    [
+     "bento",
+     "Thread every beacon, mind Tower Bridge, and we land at the end. Lose the beacons and we're lost in the soup."
+    ],
+    [
+     "you",
+     "Fog, river, beacons. Understood."
+    ]
+   ],
+   "after": [
+    [
+     "lulu",
+     "The Times archive had nothing… but a telegram has just arrived from Lisboa!",
+     "2"
+    ],
+    [
+     "prof",
+     "TELEGRAM — CROW BADGE FOUND IN MY REGISTRY OF AVIATION COMPANIES. VALE & BENTO AERO COMPANY. RIO DE JANEIRO, 1909. — A.G.",
+     "2"
+    ],
+    [
+     "you",
+     "Vale & Bento? Capitão, you had a partner?"
+    ],
+    [
+     "bento",
+     "Augusto Vale. We built our first wing together… and we parted badly. I haven't heard his name in fifteen years.",
+     "2"
+    ],
+    [
+     "lulu",
+     "And the buyers' meeting has moved. Venice — during Carnival."
+    ]
+   ],
+   "sky": "storm"
+  },
+  {
+   "id": "s6",
+   "ch": 5,
+   "city": "venice",
+   "mode": "chase",
+   "mins": 7,
+   "title": "A Máscara",
+   "en": "The Mask",
+   "obj": "Chase O Corvo down the Grand Canal. Mind the Rialto!",
+   "news": [
+    "MASKED CHASE OVER THE GRAND CANAL",
+    "Carnival crowds cheer as two flying machines race the gondolas"
+   ],
+   "lines": [
+    [
+     "lulu",
+     "Carnival! Half of Venice is wearing a mask. The perfect place to hide."
+    ],
+    [
+     "bento",
+     "He'll go low over the canals. Stay with him, and mind the Rialto.",
+     "2"
+    ],
+    [
+     "corvo",
+     "You should have stayed in Rio, aviador. This quarrel is older than you are.",
+     "2"
+    ]
+   ],
+   "after": [
+    [
+     "you",
+     "His mask slipped as he turned. I saw a pointed little beard, and a moustache waxed into curls."
+    ],
+    [
+     "bento",
+     "Waxed into curls… Augusto wore it exactly that way in 1909. I knew it in my bones."
+    ],
+    [
+     "lulu",
+     "The buyers never showed. Word is, they want to see the wing fly first — at the Nile air show in Cairo."
+    ]
+   ]
+  },
+  {
+   "id": "s7",
+   "ch": 6,
+   "city": "cairo",
+   "mode": "hill",
+   "mins": 8,
+   "title": "Ventos do Deserto",
+   "en": "Desert Winds",
+   "obj": "Ride the thermal rings up over the desert to the Nile air show.",
+   "news": [
+    "PEDAL PLANE CLIMBS THE DESERT SKY",
+    "Brazilian aviator rides the thermals to the Nile air show"
+   ],
+   "lines": [
+    [
+     "bento",
+     "The desert throws up hot air strong enough to lift a motor car. Augusto has entered the Nile air show, and we must get there fast."
+    ],
+    [
+     "bento",
+     "The gold rings mark the thermals. Fly through them and they'll carry us up and over the dunes. When I shout CLIMB, add resistance and hold steady."
+    ],
+    [
+     "lulu",
+     "With the pyramids at the top. Not a bad view for hard work!"
+    ]
+   ],
+   "after": [
+    [
+     "lulu",
+     "There he is, at the air show field — with the Libélula II's new wing on his glider!"
+    ],
+    [
+     "bento",
+     "My wing… our wing. Go!",
+     "2"
+    ]
+   ]
+  },
+  {
+   "id": "s8",
+   "ch": 6,
+   "city": "cairo",
+   "mode": "chase",
+   "mins": 7,
+   "title": "Ao Longo do Nilo",
+   "en": "Along the Nile",
+   "obj": "Stay on O Corvo's tail down the Nile until he drops the plans.",
+   "news": [
+    "STOLEN PLANS RECOVERED ON THE NILE!",
+    "Half the blueprints found aboard a felucca"
+   ],
+   "lines": [
+    [
+     "corvo",
+     "Look, Bento — it flies! It always would have, if you had listened to me.",
+     "2"
+    ],
+    [
+     "bento",
+     "Stay on him all the way down the Nile. Don't let the pyramids distract you."
+    ],
+    [
+     "you",
+     "Vamos!",
+     "2"
+    ]
+   ],
+   "after": [
+    [
+     "lulu",
+     "He tossed half the plans into a felucca to lighten his load — we have them back!",
+     "2"
+    ],
+    [
+     "bento",
+     "And the other half?"
+    ],
+    [
+     "lulu",
+     "He's booked on a liner to New York. The buyers are waiting there."
+    ]
+   ]
+  },
+  {
+   "id": "s9",
+   "ch": 7,
+   "city": "newyork",
+   "mode": "chase",
+   "win": "catch",
+   "mins": 9,
+   "title": "O Corvo Desmascarado",
+   "en": "The Crow Unmasked",
+   "obj": "Keep the pressure on. When he tires, close in and catch O Corvo.",
+   "news": [
+    "O CORVO CAUGHT OVER MANHATTAN!",
+    "Brazilian pedal aviator brings the masked thief to ground"
+   ],
+   "lines": [
+    [
+     "lulu",
+     "New York! Towers taller than anything in Rio, and our thief somewhere among them.",
+     "2"
+    ],
+    [
+     "bento",
+     "This time we don't just follow. Keep the pressure on. When he tires, close in and catch him!"
+    ],
+    [
+     "corvo",
+     "Tell Bento I'm sorry about the door. Not about the wing.",
+     "2"
+    ],
+    [
+     "you",
+     "Tell him yourself — on the ground.",
+     "2"
+    ]
+   ],
+   "after": [
+    [
+     "vale",
+     "Enough, enough. I'm landing."
+    ],
+    [
+     "bento",
+     "Augusto… your hair is black!"
+    ],
+    [
+     "vale",
+     "Boot polish, old friend. A disguise needs commitment. Underneath, I'm as grey as you."
+    ],
+    [
+     "vale",
+     "I sold nothing. There were no buyers — only a story for the papers. I wanted to finish the wing we started in 1909 and fly it home to Rio myself.",
+     "2"
+    ],
+    [
+     "bento",
+     "You could have asked, Augusto."
+    ],
+    [
+     "vale",
+     "You'd have said no. You always said no.",
+     "2"
+    ],
+    [
+     "lulu",
+     "Then fly it home together. My readers would adore that.",
+     "2"
+    ]
+   ],
+   "sky": "night"
+  },
+  {
+   "id": "s10",
+   "ch": 8,
+   "city": "rio",
+   "mode": "normal",
+   "mins": 10,
+   "escort": true,
+   "title": "Voltar para Casa",
+   "en": "Homecoming",
+   "obj": "Fly the welcome-home route over Rio, wing to wing with Augusto.",
+   "news": [
+    "BRAZIL'S PEDAL AVIATORS CONQUER THE WORLD!",
+    "Old partners reunited as two flying machines return to Rio"
+   ],
+   "lines": [
+    [
+     "bento",
+     "Augusto flies beside you today, in his old crow glider. Two wings, one design."
+    ],
+    [
+     "lulu",
+     "And Rio has laid out a welcome-home route for you — gold rings all the way along the coast to Copacabana. The whole city will be counting them.",
+     "2"
+    ],
+    [
+     "vale",
+     "Keep up, young one. I'm old, but I'm not slow."
+    ],
+    [
+     "you",
+     "Then let's bring the Libélula home.",
+     "2"
+    ]
+   ],
+   "after": [
+    [
+     "bento",
+     "Welcome home, Augusto."
+    ],
+    [
+     "vale",
+     "It's good to be home, old friend. Next time we build it together — from the start.",
+     "2"
+    ],
+    [
+     "lulu",
+     "And I have my headline. \"Brazil's Pedal Aviators Conquer the World.\"",
+     "2"
+    ],
+    [
+     "prof",
+     "TELEGRAM FROM LISBOA — CONGRATULATIONS AVIADORES. NEXT TIME, BRING ME ALONG. — A.G.",
+     "2"
+    ]
+   ],
+   "sky": "dawn"
+  }
+ ],
+ "people": {
+  "bento": "Capitão Bento",
+  "lulu": "Lulu Ferraz",
+  "you": "O Aviador",
+  "corvo": "O Corvo",
+  "vale": "Augusto Vale",
+  "prof": "Prof. Ash Gregório"
+ },
+ "cities": {
+  "palmira": {
+   "name": "Palmira",
+   "region": "Minas Gerais",
+   "sky": [
+    "#5f97c2",
+    "#f6e5bd"
+   ],
+   "fog": "#efe0c0",
+   "ground": "#86a356",
+   "cards": [
+    "Estação de Palmira",
+    "Fazenda Cabangu",
+    "Saudações de Palmira"
+   ]
+  },
+  "ouropreto": {
+   "name": "Ouro Preto",
+   "region": "Minas Gerais",
+   "sky": [
+    "#6a92b6",
+    "#f1ddb4"
+   ],
+   "fog": "#eadabb",
+   "ground": "#6f8f45",
+   "cards": [
+    "São Francisco de Assis",
+    "Pico do Itacolomi",
+    "Saudações de Ouro Preto"
+   ]
+  },
+  "petropolis": {
+   "name": "Petrópolis",
+   "region": "Serra Fluminense",
+   "sky": [
+    "#7d9bb0",
+    "#e6e2d2"
+   ],
+   "fog": "#d9dcd0",
+   "ground": "#4f7a3c",
+   "cards": [
+    "Palácio Imperial",
+    "Dedo de Deus",
+    "Saudações de Petrópolis"
+   ]
+  },
+  "rio": {
+   "name": "Rio de Janeiro",
+   "region": "Capital Federal",
+   "sky": [
+    "#4f94c9",
+    "#f8e8c4"
+   ],
+   "fog": "#eee3c8",
+   "ground": "#3d7f99",
+   "cards": [
+    "Pão de Açúcar",
+    "Copacabana",
+    "Corcovado"
+   ]
+  },
+  "saopaulo": {
+   "name": "São Paulo",
+   "region": "São Paulo",
+   "sky": [
+    "#8fa3b0",
+    "#e8d6b0"
+   ],
+   "fog": "#ddcfb2",
+   "ground": "#8d8577",
+   "cards": [
+    "Estação da Luz",
+    "Edifício Martinelli",
+    "Saudações de São Paulo"
+   ]
+  },
+  "salvador": {
+   "name": "Salvador",
+   "region": "Bahia",
+   "sky": [
+    "#3f8fcc",
+    "#f8e6c0"
+   ],
+   "fog": "#efe2c4",
+   "ground": "#3c86a0",
+   "cards": [
+    "Elevador Lacerda",
+    "Forte São Marcelo",
+    "Farol da Barra"
+   ]
+  },
+  "manaus": {
+   "name": "Manaus",
+   "region": "Amazonas",
+   "sky": [
+    "#5a8fb0",
+    "#efe2c0"
+   ],
+   "fog": "#e2dcc0",
+   "ground": "#2f5a2a",
+   "cards": [
+    "Encontro das Águas",
+    "Teatro Amazonas",
+    "Saudações de Manaus"
+   ]
+  },
+  "lisboa": {
+   "name": "Lisboa",
+   "region": "Portugal",
+   "sky": [
+    "#5d9ccb",
+    "#f6e6c4"
+   ],
+   "fog": "#efe3c8",
+   "ground": "#3f7f95",
+   "cards": [
+    "Torre de Belém",
+    "Castelo de São Jorge",
+    "Saudações de Lisboa"
+   ]
+  },
+  "paris": {
+   "name": "Paris",
+   "region": "França",
+   "sky": [
+    "#7a9cc0",
+    "#efe2c8"
+   ],
+   "fog": "#e4dccb",
+   "ground": "#9a9480",
+   "cards": [
+    "Arc de Triomphe",
+    "Tour Eiffel",
+    "Notre-Dame"
+   ]
+  },
+  "london": {
+   "name": "London",
+   "region": "Inglaterra",
+   "sky": [
+    "#8a98a6",
+    "#d8d4c8"
+   ],
+   "fog": "#cfccc2",
+   "ground": "#7d8a68",
+   "cards": [
+    "Tower Bridge",
+    "Big Ben",
+    "Saudações de London"
+   ]
+  },
+  "venice": {
+   "name": "Veneza",
+   "region": "Itália",
+   "sky": [
+    "#6aa0c8",
+    "#f4e4c4"
+   ],
+   "fog": "#eee0c4",
+   "ground": "#4f8a8a",
+   "cards": [
+    "Ponte di Rialto",
+    "Campanile di San Marco",
+    "Saudações de Veneza"
+   ]
+  },
+  "cairo": {
+   "name": "Cairo",
+   "region": "Egito",
+   "sky": [
+    "#6aa4d0",
+    "#f6e2b0"
+   ],
+   "fog": "#efdcb2",
+   "ground": "#d4b884",
+   "cards": [
+    "A Cidadela",
+    "Pirâmides de Gizé",
+    "Saudações de Cairo"
+   ]
+  },
+  "newyork": {
+   "name": "Nova York",
+   "region": "Estados Unidos",
+   "sky": [
+    "#5f90bf",
+    "#efe0c4"
+   ],
+   "fog": "#e2dacb",
+   "ground": "#3d6f86",
+   "cards": [
+    "Estátua da Liberdade",
+    "Brooklyn Bridge",
+    "Ellis Island"
+   ]
+  }
+ },
+ "city_order": [
+  "palmira",
+  "ouropreto",
+  "petropolis",
+  "rio",
+  "saopaulo",
+  "salvador",
+  "manaus",
+  "lisboa",
+  "paris",
+  "london",
+  "venice",
+  "cairo",
+  "newyork"
+ ],
+ "hiit": {
+  "tabata": {
+   "w": 20,
+   "r": 10,
+   "n": 8,
+   "label": "Tabata 20/10 ×8"
+  },
+  "30/30": {
+   "w": 30,
+   "r": 30,
+   "n": 8,
+   "label": "30/30 ×8"
+  },
+  "40/20": {
+   "w": 40,
+   "r": 20,
+   "n": 8,
+   "label": "40/20 ×8"
+  },
+  "60/60": {
+   "w": 60,
+   "r": 60,
+   "n": 6,
+   "label": "60/60 ×6"
+  }
+ }
+}

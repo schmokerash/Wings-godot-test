@@ -121,16 +121,22 @@ func _ready() -> void:
 
 	hud = Hud.new()
 	add_child(hud)
-	hud.start_pressed.connect(_on_start)
-	hud.again_pressed.connect(_on_again)
-	hud.pause_pressed.connect(_toggle_pause)
-	hud.quit_pressed.connect(_to_menu)
-	hud.quality_changed.connect(func(high: bool): level.set_quality(high))
-	hud.music_toggled.connect(_on_music_toggled)
-	hud.film_changed.connect(apply_film)
+	var sc := hud.screens
+	sc.fly.connect(prepare_flight)
+	sc.resume_pressed.connect(_resume)
+	sc.restart_pressed.connect(func(): prepare_flight(_with_lines(S.def, [["bento", "Again, from the top!"]])))
+	sc.quit_pressed.connect(_to_menu)
+	sc.retry_pressed.connect(func(): prepare_flight(_with_lines(S.def, [["bento", "Again, from the top!"]])))
+	sc.next_pressed.connect(_next_flight)
+	sc.quality_changed.connect(func(high: bool): level.set_quality(high))
+	sc.music_toggled.connect(_on_music_toggled)
+	sc.film_changed.connect(apply_film)
+	sc.click.connect(func(): _sfx("click"))
+	hud.flight.pause_pressed.connect(_toggle_pause)
 
 	S = Session.new(level, {"city": "newyork", "demo": true})
-	hud.show_menu()
+	state = "title"
+	sc.show_screen("title")
 	_debug_args()
 
 
@@ -141,22 +147,38 @@ func _debug_args() -> void:
 	for s in OS.get_cmdline_user_args():
 		var kv := s.trim_prefix("--").split("=", true, 1)
 		a[kv[0]] = kv[1] if kv.size() > 1 else ""
+	if a.has("screen"):
+		hud.screens.go(a.screen)
 	if a.has("fly"):
 		Cadence.sim = float(a.get("sim", "80"))
-		hud.free_def.mode = a.get("mode", "normal")
-		hud.free_def.preset = a.get("preset", "30/30")
-		hud.free_def.mins = int(a.get("mins", "10"))
-		hud.free_def.sky = a.get("sky", "day")
 		auto_pilot = a.has("auto")
-		_on_start()
-		cd_n = -1
-		state = "flying"
-		hud.flight.countdown("")
+		var def := {"city": "newyork", "mode": a.get("mode", "normal"), "mins": int(a.get("mins", "10")),
+			"preset": a.get("preset", "30/30"), "sky": a.get("sky", "day")}
+		if a.has("chapter"):
+			def = GameData.story[int(a.chapter) - 1].duplicate(true)
+		prepare_flight(def, a.has("cutscene"))
+		if not a.has("cutscene"):
+			cd_n = -1
+			state = "flying"
+			hud.flight.countdown("")
 	if a.has("at"):
 		S.t = float(a.at)
 		demo_t = float(a.at)
 		if S.chase != null and a.has("gap"):
 			S.chase.gap = float(a.gap)
+	if a.has("results"):
+		S.t = 300.0
+		S.hits = 88
+		S.next = S.rings.size()
+		S.score = 61250
+		S.best_combo = 41
+		S.perfects = 52
+		S.rpm_sum = 78.0 * 9000
+		S.rpm_n = 9000
+		S.rpm_max = 104
+		S.revs = 390
+		state = "finishing"
+		_after_finish()
 	if a.has("shot"):
 		await get_tree().create_timer(float(a.get("wait", "3"))).timeout
 		await RenderingServer.frame_post_draw
@@ -420,14 +442,6 @@ func _on_music_toggled(on: bool) -> void:
 		_start_music()
 
 
-# ---------------------------------------------------------------- flow
-func _on_start() -> void:
-	Cadence.save_settings()
-	if S and not S.demo:
-		S.log_flight(level.info.name)
-	_prepare(hud.free_def.duplicate())
-
-
 ## Film look over the 3D view: colour, tinted or silent, and grain (HD applyFilm).
 func apply_film() -> void:
 	var m := film.material as ShaderMaterial
@@ -446,29 +460,51 @@ func _set_look(key: String, demo: bool) -> void:
 	ring_mat.emission_energy_multiplier = 1.6 if night else 0.6
 
 
-func _prepare(def: Dictionary) -> void:
-	def.city = "newyork"
+# ---------------------------------------------------------------- flow (HD prepareFlight, cutscene, countdown, pause)
+static func _with_lines(def: Dictionary, lines: Array) -> Dictionary:
+	var d := def.duplicate(true)
+	d.lines = lines
+	return d
+
+
+## A flight from a mission, a story chapter or the free-flight screen: its cutscene, then the countdown.
+func prepare_flight(def: Dictionary, skip_cutscene := true) -> void:
+	if S and not S.demo:
+		S.log_flight(level.info.name)
+	def = def.duplicate(true)
+	if not GameData.available(def.get("city", "newyork")):
+		def.city = "newyork"
+	if def.has("id") and def.get("mode", "normal") != "hiit":
+		def.mins = Cadence.mission_mins
 	def.look = Looks.get_look(def.get("sky", "day"))
-	_set_look(def.get("sky", "day"), false)
 	for c in ring_root.get_children():
 		c.queue_free()
 	_puffs_reset()
+	_set_look(def.get("sky", "day"), false)
 	S = Session.new(level, def)
 	rpm = Cadence.input_rpm()
-	hud.show_flight(not Cadence.connected)
-	hud.flight.dash.set_flight(level.info.name, S.title())
-	hud.flight.dash.set_chase(S.chase != null)
-	_start_countdown()
+	hud.set_flight_visible(false)
+	state = "cutscene"
 	music.stop()
-	_start_music()
+	if skip_cutscene and not def.has("lines"):
+		_start_countdown()
+	else:
+		var lines: Array = def.get("lines", GameData.free_lines(def))
+		hud.screens.cutscene(def, lines, _start_countdown)
 
 
 func _start_countdown() -> void:
+	hud.screens.hide_all()
+	hud.set_flight_visible(true)
+	hud.flight.dash.set_flight(level.info.name, S.title())
+	hud.flight.dash.set_chase(S.chase != null)
 	state = "countdown"
 	cd_t = 0.0
 	cd_n = 3
 	hud.flight.countdown("3", str(S.def.get("obj", "")))
 	_sfx("beep")
+	if not music.playing:
+		_start_music()
 
 
 func _countdown_tick(dt: float) -> void:
@@ -487,11 +523,6 @@ func _countdown_tick(dt: float) -> void:
 			state = "flying"
 
 
-func _on_again() -> void:
-	var d := S.def.duplicate()
-	_prepare(d)
-
-
 func _to_menu() -> void:
 	if S and not S.demo:
 		S.log_flight(level.info.name)
@@ -501,19 +532,32 @@ func _to_menu() -> void:
 	for c in ring_root.get_children():
 		c.queue_free()
 	corvo.visible = false
+	hud.set_flight_visible(false)
 	S = Session.new(level, {"city": "newyork", "demo": true})
 	_set_look("day", true)
-	hud.show_menu()
+	hud.screens.go("menu")
 
 
 func _toggle_pause() -> void:
 	if state == "flying":
 		state = "paused"
-		hud.show_pause(true)
+		hud.screens.show_screen("pause")
 	elif state == "paused":
-		hud.show_pause(false)
-		# back to the countdown, as in the HD game
-		_start_countdown()
+		_resume()
+
+
+## Back from the pause screen: a fresh countdown, as in the HD game.
+func _resume() -> void:
+	hud.screens.hide_all()
+	_start_countdown()
+
+
+func _next_flight() -> void:
+	var L: Array = GameData.story if GameData.is_story(S.def) else GameData.missions
+	var ids := L.map(func(m): return m.id)
+	var i := ids.find(S.def.get("id", ""))
+	if i >= 0 and i + 1 < L.size():
+		prepare_flight((L[i + 1] as Dictionary).duplicate(true), false)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -526,8 +570,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_SPACE, KEY_ESCAPE, KEY_P:
 				_toggle_pause()
 			KEY_F:
-				if hud.fps_label:
-					hud.fps_label.visible = not hud.fps_label.visible
+				hud.fps_label.visible = not hud.fps_label.visible
 
 
 func _finish() -> void:
@@ -550,25 +593,37 @@ func _after_finish() -> void:
 	if state != "finishing":
 		return
 	S.compute_results()
-	_show_results()
+	if S.res.stars > 0 and S.def.has("after"):
+		hud.set_flight_visible(false)
+		state = "cutscene"
+		hud.screens.cutscene(S.def, S.def.after, _show_results)
+	else:
+		_show_results()
 
 
 func _show_results() -> void:
 	S.log_flight(level.info.name)
 	state = "results"
+	hud.set_flight_visible(false)
 	var res := S.res
 	var ch = S.chase
+	var def := S.def
 	var total := S.rings.size()
+	var stars: int = res.stars
+	var story := GameData.is_story(def)
+	var C := GameData.city(S.city)
+	var up: String = str(C.name).to_upper()
 	var km := S.t * SPEED / 1000.0
 	var avg := roundi(S.rpm_sum / S.rpm_n) if S.rpm_n > 0 else 0
-	var up: String = str(level.info.name).to_upper()
 	var head: Array
 	if ch != null and ch.lost:
 		head = ["O CORVO GIVES OUR AVIATOR THE SLIP", "The thief vanishes into the clouds. \"We will find him,\" vows Capitão Bento"]
+	elif def.has("news") and stars > 0:
+		head = def.news
 	elif ch != null:
 		if ch.caught:
 			head = ["THIEF CAUGHT OVER %s!" % up, "The masked flyer brought down by pedal power"]
-		elif res.stars > 0:
+		elif stars > 0:
 			head = ["O CORVO CHASED ACROSS %s!" % up, "Our aviator clings to the thief's tail"]
 		else:
 			head = ["O CORVO ESCAPES OVER %s" % up, "A narrow chase, but the crow flies free"]
@@ -576,7 +631,16 @@ func _show_results() -> void:
 		head = [["GALLANT ATTEMPT OVER %s" % up, "Aviator vows to return \"with stronger legs\""],
 			["%s CHEERS THE PEDAL AVIATOR!" % up, "Crowds wave hats as the Libélula passes overhead"],
 			["%s ENCHANTED BY FLYING BICYCLE" % up, "Experts baffled: \"No petrol, only pedals!\""],
-			["TRIUMPH OVER %s!" % up, "A flawless flight — the nation holds its breath"]][res.stars]
+			["TRIUMPH OVER %s!" % up, "A flawless flight — the nation holds its breath"]][stars]
+	var story_t: String
+	if ch != null:
+		story_t = "By Lulu Ferraz — The Libélula pursued the masked flyer known as O Corvo for %.1f km over %s, riding his smoke trail for %d%% of the chase. The aviator's legs averaged %d revolutions each minute." % [km, C.name, roundi(res.pct * 100), avg]
+	else:
+		story_t = "By Lulu Ferraz — The pedal-powered Libélula flew %.1f km over %s today, threading %d of %d golden rings. Witnesses report the aviator's legs turned \"like the wheels of a locomotive\", averaging %d revolutions each minute." % [km, C.name, S.hits, total, avg]
+	var quote: String = ["\"Every aviator falls before they fly. Again, amanhã!\" — Capitão Bento",
+		"\"She flew, didn't she? Now let's fly her better.\" — Capitão Bento",
+		"\"Bonito! A little smoother through the changes, and the papers will call you a legend.\" — Capitão Bento",
+		"\"Perfeito. I have nothing to teach you.\" — Capitão Bento"][stars]
 	var rows := [["Score", str(S.score)]]
 	if ch != null:
 		rows.append_array([["On his tail", "%d%%" % roundi(res.pct * 100)], ["Closest", "%d m" % roundi(ch.min_seen)],
@@ -588,7 +652,13 @@ func _show_results() -> void:
 		rows.append(["Postcards", "%d / %d%s" % [S.cards_got, S.cards.size(), (" · %d new!" % S.new_cards) if S.new_cards > 0 else ""]])
 	rows.append_array([["Flight time", _fmt(S.t)], ["Distance", "%.1f km" % km], ["Avg cadence", "%d rpm" % avg],
 		["Max cadence", "%d rpm" % roundi(S.rpm_max)], ["Pedal strokes", str(roundi(S.revs))]])
-	hud.show_results(rows, head, res.stars)
+	if def.has("id") and int(Save.best.get(def.id, -1)) == S.score and S.score > 0:
+		rows.append(["", "★ new best ★"])
+	var L: Array = GameData.story if story else GameData.missions
+	var i := L.map(func(m): return m.id).find(def.get("id", ""))
+	var has_next: bool = i >= 0 and i + 1 < L.size() and stars > 0 and GameData.available(L[i + 1].city)
+	hud.screens.show_results({"head": head[0], "sub": head[1], "stars": stars, "date": "EDIÇÃO EXTRA · %s, %d" % [up, 1927 if story else 1926],
+		"story": story_t, "quote": quote, "rows": rows, "next_label": "Next Chapter ▸" if story else "Next City ▸", "has_next": has_next})
 	print("Flight complete: score %d, rings %d/%d, cards %d, %.0f s" % [S.score, S.hits, total, S.cards_got, S.t])
 
 
