@@ -11,7 +11,7 @@ static func unit(kind: String) -> Mesh:
 		return _cache[kind]
 	var m: Mesh
 	match kind:
-		"box", "fbox", "far":
+		"box", "fbox", "far", "beam":
 			var b := BoxMesh.new()
 			b.size = Vector3.ONE
 			m = _lifted(b, 0.5)

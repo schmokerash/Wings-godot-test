@@ -42,11 +42,19 @@ void fragment() {
 		tc = texture(facades, vec3(uv, float(slice.x))).rgb;
 		k = 0.12;
 		if (night > 0.0) {
-			// windows are the dark parts of the facade; light about a quarter of them, warm or amber
-			vec2 cell = floor(uv * fi.yz);
-			float r = fract(sin(dot(cell + floor(wp.xz / 37.0), vec2(12.9898, 78.233))) * 43758.5453);
+			// windows are the dark parts of the facade; about one in seven is lit, at varied brightness.
+			// Some buildings are dark altogether. Once a window is smaller than a pixel the pattern only
+			// flickers, so with distance it fades into a soft even glow.
+			vec2 gcell = uv * fi.yz;
+			vec2 cell = floor(gcell);
+			vec2 bld = floor(wp.xz / 37.0);
+			float r = fract(sin(dot(cell + bld, vec2(12.9898, 78.233))) * 43758.5453);
+			float awake = step(0.3, fract(sin(dot(bld, vec2(41.3, 17.7))) * 9731.37));
 			float win = smoothstep(fi.w, fi.w * 0.44, dot(tc, vec3(0.3333)));
-			lit = win * step(r, 0.27) * (r < 0.135 ? 1.0 : 0.7);
+			float near_lit = win * step(r, 0.13) * (0.5 + 3.8 * r) * awake;
+			vec2 fw = fwidth(gcell);
+			float blur = smoothstep(0.7, 1.6, max(fw.x, fw.y));
+			lit = mix(near_lit, 0.16 * awake, blur);
 		}
 	} else {
 		int ri = clamp(slice.y, 0, 7);
@@ -61,7 +69,7 @@ void fragment() {
 		col = mix(col, lc * 0.9, smoothstep(900.0, 2600.0, d) * far_fade);
 	}
 	ALBEDO = col;
-	EMISSION = vec3(1.0, 0.82, 0.5) * lit * night * 2.2;
+	EMISSION = vec3(1.0, 0.8, 0.48) * lit * night * 2.6;
 	ROUGHNESS = 0.88;
 	SPECULAR = 0.3;
 }

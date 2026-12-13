@@ -137,6 +137,7 @@ func build(high_quality: bool) -> void:
 	_build_environment()
 	_build_terrain()
 	_build_water()
+	_build_ponds()
 	_build_prims()
 	_build_landmarks()
 	_build_clouds()
@@ -335,6 +336,37 @@ func _build_terrain() -> void:
 			var mi := MeshInstance3D.new()
 			mi.mesh = m
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+
+
+## Park lakes and the Reservoir: smooth flat ovals of the harbour water over the grass, on a stone or earth rim.
+func _build_ponds() -> void:
+	if not info.has("ponds"):
+		return
+	var rim_m := StandardMaterial3D.new()
+	rim_m.albedo_color = Color("#6f6a5c")
+	rim_m.roughness = 0.95
+	var stone_m := StandardMaterial3D.new()
+	stone_m.albedo_color = Color("#a39d8e")
+	stone_m.roughness = 0.9
+	for p in info.ponds:
+		var rx: float = p.rx
+		var rz: float = p.rz
+		var basis := Basis(Vector3.UP, float(p.ry))
+		var y: float = p.y
+		var layers := [[rx + 7.0, rz + 7.0, y + 0.06, stone_m if p.rim else rim_m], [rx, rz, y + 0.14, water_mat]]
+		for L in layers:
+			var c := CylinderMesh.new()
+			c.top_radius = 0.5
+			c.bottom_radius = 0.5
+			c.height = 0.3
+			c.radial_segments = 64
+			c.rings = 1
+			var mi := MeshInstance3D.new()
+			mi.mesh = c
+			mi.material_override = L[3]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.transform = Transform3D(basis.scaled(Vector3(L[0] * 2.0, 1.0, L[1] * 2.0)), Vector3(p.x, L[2] - 0.15, p.z))
 			add_child(mi)
 
 

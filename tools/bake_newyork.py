@@ -118,6 +118,31 @@ def main():
     def inPark(x, z):
         return any(f(x, z) for f in PARKS)
 
+    # ---- Central Park in its own frame: u across (+ = Fifth Avenue side), v along (+ = 59th St, - = 110th St)
+    _cp = D['parks'][0]
+    CPX, CPZ = P(_cp[0], _cp[1]); CPW, CPL, CPR = _cp[2], _cp[3], _cp[4]
+    CPC, CPS = math.cos(CPR), math.sin(CPR)
+    def cp_uv(x, z):
+        dx, dz = x - CPX, z - CPZ
+        return dx * CPC - dz * CPS, dx * CPS + dz * CPC
+    def cp_xz(u, v):
+        return CPX + u * CPC + v * CPS, CPZ - u * CPS + v * CPC
+    def st(n):  # street number -> v (51 blocks over the park's length)
+        return CPL / 2 - (n - 59) * CPL / 51
+    # water: (name, street, u, radius across, radius along); the Lake is two overlapping ovals
+    CP_PONDS = [('pond', 61, 140, 95, 55), ('lake', 73.6, -70, 110, 120), ('lake', 76.8, -175, 85, 105),
+                ('turtle', 79.6, 40, 95, 32), ('reservoir', 90.8, 0, 250, 400), ('meer', 108.2, 205, 165, 85)]
+    CP_MEADOWS = [(67.5, -90, 170, 135), (82.5, 25, 190, 190), (99.5, -10, 250, 170)]  # Sheep, Great Lawn, North
+    def in_oval(x, z, lst, grow=0.0):
+        u, v = cp_uv(x, z)
+        for n, ou, ra, rb in lst:
+            if ((u - ou) / (ra + grow)) ** 2 + ((v - st(n)) / (rb + grow)) ** 2 < 1: return True
+        return False
+    def in_pond(x, z, grow=0.0):
+        return in_oval(x, z, [p_[1:] for p_ in CP_PONDS], grow)
+    def in_meadow(x, z):
+        return in_oval(x, z, CP_MEADOWS)
+
     # ------------------------------------------------------------ the flight loop (three.js CatmullRomCurve3, closed, centripetal)
     pts = [(P(la, lo)[0], y, P(la, lo)[1]) for la, lo, y in D['route']]
     n = len(pts)
@@ -237,6 +262,10 @@ def main():
         v = math.sin(x * 12.9898 + z * 78.233) * 43758.5453
         return v - math.floor(v)
 
+    BEAMS = []
+    def beam(p0, p1, th, col):
+        BEAMS.append((p0, p1, th, hexcol(col)))
+
     def add(kind, col, x, y, z, sx, sy, sz, ry=0.0, fac=0):
         r, g, b = hexcol(col) if isinstance(col, str) else col
         prims[kind].append((x, y, z, sx, sy, sz, ry, r, g, b, fac))
@@ -278,28 +307,82 @@ def main():
             landmarks.append({'model': 'gbr_meshy', 'bridge': fn, 'x': x, 'z': z, 'h_dir': h, 'ry': RYb(h + math.pi / 2),
                               'span': span, 'width': Wd, 'tint': col, 'y': -3})
         elif fn == 'queensboro':
-            HQ, WQ = 110, 36
-            landmarks.append({'model': 'queensboro', 'bridge': fn, 'x': x, 'z': z, 'h_dir': h, 'ry': RYb(h + math.pi / 2),
-                              'H': HQ, 'width': WQ, 'y': -8})
-            # stone approach viaducts carry the deck on to each bank (the HD bridgeLM); queensboro.glb is 62381 x 22192 units
-            sq = HQ / 22192.43; L = 62381.36 * sq; dy = .49 * HQ - 8
+            # Queensboro Bridge (1909): a steel cantilever truss, built member by member. Two trusses,
+            # top chords rising to peaks over the stone piers at each bank, anchor arms out over the land,
+            # pinnacles on the towers. Deck at the old model's height so the rings still thread under it.
+            QB_DECK, QB_W = .49 * 110 - 8, 30
             ux, uz = math.cos(h), math.sin(h)
-            for sd in (-1, 1):
-                t0 = L / 2 - 3; t1 = -1; t = t0
-                while t < t0 + 450:
-                    if terrainH(x + ux * t * sd, z + uz * t * sd) > .8: t1 = t; break
-                    t += 5
-                if t1 < 0 or t1 <= t0 + 4: continue
-                te = t1 + 45; dx, dz = ux * sd, uz * sd; ry = math.atan2(-dz, dx)
-                mx, mz = x + dx * (t0 + te) / 2, z + dz * (t0 + te) / 2
-                add('box', '#6e6a62', mx, dy - 3.2, mz, te - t0, 3.2, WQ * .82, ry)
-                for o in (-1, 1): add('box', '#57544e', mx - dz * o * WQ * .39, dy, mz + dx * o * WQ * .39, te - t0, 1.3, .7, ry)
-                t = t0 + 38
-                while t < te:
-                    qx, qz = x + dx * t, z + dz * t; gq = max(-6, terrainH(qx, qz) - 1)
-                    add('box', '#8a8478', qx, gq, qz, 7, dy - 3.2 - gq, WQ * .9, ry); t += 42
-                ex, ez = x + dx * te, z + dz * te; ge = max(0, terrainH(ex, ez) - 1)
-                add('box', '#7d776c', ex, ge, ez, 14, dy - ge, WQ * .95, ry)
+            qry = math.atan2(-uz, ux)
+            nx_, nz_ = -uz, ux
+            def shore(sd):
+                t = 0
+                while t < 1000:
+                    if terrainH(x + ux * t * sd, z + uz * t * sd) > .8: return t
+                    t += 4
+                return 250
+            p1, p2 = -shore(-1) - 8, shore(1) + 8
+            S = p2 - p1; mid = (p1 + p2) / 2; A = .42 * S
+            e1, e2 = p1 - A, p2 + A
+            HT, HM, HE = 64, 14, 9
+            def top(t):
+                if t < p1: d = (p1 - t) / A; return HE + (HT - HE) * (1 - d) ** 1.25
+                if t > p2: d = (t - p2) / A; return HE + (HT - HE) * (1 - d) ** 1.25
+                d = min(t - p1, p2 - t) / (S / 2); return HM + (HT - HM) * (1 - d) ** 1.7
+            STEEL, STEEL2, STONE = '#8a8578', '#77736a', '#a8a192'
+            yb = QB_DECK - 1.0
+            def pt(t, y, o):
+                return (x + ux * t + nx_ * o, y, z + uz * t + nz_ * o)
+            n_pan = max(8, round((e2 - e1) / 13.5))
+            ts = [e1 + (e2 - e1) * k / n_pan for k in range(n_pan + 1)]
+            # make sure a panel point lands on each pier
+            ts = sorted(set(ts + [p1, p2]))
+            ts = [q for k, q in enumerate(ts) if k == 0 or q - ts[k - 1] > 4]
+            for o in (-QB_W / 2, QB_W / 2):
+                for k in range(len(ts) - 1):
+                    t0, t1 = ts[k], ts[k + 1]
+                    h0, h1 = top(t0), top(t1)
+                    beam(pt(t0, yb, o), pt(t1, yb, o), 1.5, STEEL2)                  # bottom chord
+                    beam(pt(t0, yb + h0, o), pt(t1, yb + h1, o), 1.7, STEEL)         # top chord
+                    beam(pt(t0, yb, o), pt(t0, yb + h0, o), .9, STEEL)               # post
+                    if k % 2 == 0 or min(h0, h1) > 24:
+                        beam(pt(t0, yb, o), pt(t1, yb + h1, o), .6, STEEL2)          # diagonals
+                    if k % 2 == 1 or min(h0, h1) > 24:
+                        beam(pt(t0, yb + h0, o), pt(t1, yb, o), .6, STEEL2)
+                beam(pt(ts[-1], yb, o), pt(ts[-1], yb + top(ts[-1]), o), .9, STEEL)
+            # cross bracing over the roadway where the trusses are tall enough to clear traffic
+            for k in range(len(ts) - 1):
+                t0, t1 = ts[k], ts[k + 1]
+                h0 = top(t0)
+                if h0 > 16:
+                    beam(pt(t0, yb + h0, -QB_W / 2), pt(t0, yb + h0, QB_W / 2), .7, STEEL2)
+                    beam(pt(t0, yb + h0, -QB_W / 2), pt(t1, yb + top(t1), QB_W / 2), .4, STEEL2)
+            # deck along the whole truss
+            cx_, cz_ = x + ux * (e1 + e2) / 2, z + uz * (e1 + e2) / 2
+            add('box', '#3f3c37', cx_, yb - 1.6, cz_, e2 - e1, 1.6, QB_W + 2, qry)
+            # tower legs at the piers, pinnacles on top, stone piers below
+            for pp in (p1, p2):
+                hp = top(pp)
+                for o in (-QB_W / 2, QB_W / 2):
+                    for dt in (-3.5, 3.5):
+                        beam(pt(pp + dt, yb, o), pt(pp + dt, yb + hp + 6, o), 2.0, STEEL)
+                        tx_, _, tz_ = pt(pp + dt, 0, o)
+                        add('cone', STEEL, tx_, yb + hp + 6, tz_, 1.5, 11, 1.5)
+                    beam(pt(pp - 3.5, yb + hp + 2, o), pt(pp + 3.5, yb + hp + 2, o), 1.4, STEEL)
+                px_, _, pz_ = pt(pp, 0, 0)
+                add('box', STONE, px_, -6, pz_, 18, yb + 4.5, QB_W + 8, qry)
+                add('box', '#a39c8c', px_, yb - 1.8, pz_, 20, 1.2, QB_W + 10, qry)
+            # stone anchor piers at the ends, then a masonry approach down to the street
+            for sd, pe in ((-1, e1), (1, e2)):
+                px_, _, pz_ = pt(pe, 0, 0)
+                gq = terrainH(px_, pz_)
+                add('box', STONE, px_, gq, pz_, 16, yb - gq + 1, QB_W + 6, qry)
+                t = pe + sd * 8; te = pe + sd * 70
+                ax, az = pt((pe + te) / 2, 0, 0)[0], pt((pe + te) / 2, 0, 0)[2]
+                add('box', '#6e6a62', ax, yb - 3, az, abs(te - pe), 3.2, QB_W * .82, qry)
+                tt = pe + sd * 30
+                while (tt - te) * sd < 0:
+                    qx, _, qz = pt(tt, 0, 0); gq = max(-6, terrainH(qx, qz) - 1)
+                    add('box', '#8a8478', qx, gq, qz, 7, yb - 3 - gq, QB_W * .8, qry); tt += sd * 20
         elif fn == 'liner':
             ry = -h
             def rot(lx, lz):
@@ -539,6 +622,94 @@ def main():
             done.append((x, z)); np_ += 1
         gx += 45
 
+    PONDS_OUT = []
+
+    def build_central_park():
+        """Drives, water, meadows, woods, edge rows and a couple of buildings, in the park's own frame."""
+        prng = mulberry32(1857)
+        g0 = LAND
+        ry = CPR  # box x axis runs across the park, z along it
+        def seg(u0, v0, u1, v1, wdt, col, lift=.12):
+            x0, z0 = cp_xz(u0, v0); x1, z1 = cp_xz(u1, v1)
+            L = math.hypot(x1 - x0, z1 - z0)
+            add('box', col, (x0 + x1) / 2, g0 + lift - .3, (z0 + z1) / 2, L + 1, .3, wdt, math.atan2(-(z1 - z0), x1 - x0))
+        # the loop drive: West Drive and East Drive joined at both ends, gently winding
+        U, V0, V1, R = 325, CPL / 2 - 70, -CPL / 2 + 90, 230
+        loop = []
+        n = 360
+        for k in range(n):
+            a = k / n * 2 * math.pi
+            # a rounded rectangle traced by angle
+            cu, cv = math.cos(a), math.sin(a)
+            u = max(-1, min(1, cu * 1.6)) * (U - R) + cu * R
+            v = (V0 + V1) / 2 + (max(-1, min(1, cv * 1.6)) * ((V0 - V1) / 2 - R) + cv * R)
+            u += 22 * math.sin(v / 170)
+            loop.append((u, v))
+        for k in range(n):
+            (u0, v0), (u1, v1) = loop[k], loop[(k + 1) % n]
+            seg(u0, v0, u1, v1, 8, '#c9bd9c')
+        PATH = list(loop)
+        # the four crosstown transverse roads
+        for sn in (65, 79, 86, 97):
+            v = st(sn)
+            for k in range(16):
+                u0, u1 = -CPW / 2 + k * CPW / 16, -CPW / 2 + (k + 1) * CPW / 16
+                seg(u0, v + 8 * math.sin(k * .7), u1, v + 8 * math.sin((k + 1) * .7), 9, '#8f897c')
+                PATH.append((u0, v))
+        # water bodies (built in Godot as smooth ovals) with a stone rim for the Reservoir
+        for name, sn, ou, ra, rb in CP_PONDS:
+            x, z = cp_xz(ou, st(sn))
+            PONDS_OUT.append({'x': x, 'z': z, 'rx': ra, 'rz': rb, 'ry': CPR, 'y': g0, 'rim': name == 'reservoir'})
+        # Belvedere Castle on Vista Rock, Bethesda Terrace and fountain on the Lake
+        bx, bz = cp_xz(25, st(79.1))
+        add('box', '#8a8476', bx, g0, bz, 26, 6, 18, ry)                      # Vista Rock
+        add('fbox', '#9a9486', bx, g0 + 6, bz, 16, 9, 11, ry, FAC('lon_portland', 'slate'))
+        tx, tz = cp_xz(33, st(79.1) - 4)
+        add('cyl', '#9a9486', tx, g0 + 6, tz, 3.2, 17, 3.2)
+        add('cone', '#4f5560', tx, g0 + 23, tz, 3.8, 7, 3.8)
+        fx, fz = cp_xz(-60, st(72.2))
+        add('box', '#cfc6ae', fx, g0 - .2, fz, 70, .5, 44, ry)                  # terrace paving
+        add('cyl', '#b9b09a', fx, g0 + .3, fz, 7, .9, 7)                        # fountain basin
+        add('cyl', '#7a8a8a', fx, g0 + .3, fz, 1.2, 6, 1.2)                     # Angel of the Waters column
+        # low stone wall and rows of elms all round the edge
+        for side in (-1, 1):
+            seg(side * CPW / 2, CPL / 2, side * CPW / 2, -CPL / 2, .8, '#9a9384', 1.1)
+            seg(-CPW / 2, side * CPL / 2, CPW / 2, side * CPL / 2, .8, '#9a9384', 1.1)
+        def near_path(u, v, d):
+            return any(abs(u - pu) < d and abs(v - pv) < d * 1.6 for pu, pv in PATH)
+        EDGE = '#3c6a33'
+        v = -CPL / 2 + 6
+        while v < CPL / 2 - 6:
+            for side in (-1, 1):
+                x, z = cp_xz(side * (CPW / 2 - 7), v)
+                add('tree', EDGE, x, g0, z, 1.25 + prng() * .3, 0, 0)
+            v += 11
+        u = -CPW / 2 + 12
+        while u < CPW / 2 - 12:
+            for side in (-1, 1):
+                x, z = cp_xz(u, side * (CPL / 2 - 7))
+                add('tree', EDGE, x, g0, z, 1.25 + prng() * .3, 0, 0)
+            u += 11
+        # woods: clumps and glades, thickest in the Ramble and the North Woods
+        GREENS = ['#2f5a2c', '#3a6a30', '#2a5028', '#46703a', '#557a35', '#4a6e2e', '#365f36', '#6a8a3a']
+        STEP = 15
+        u = -CPW / 2 + 20
+        while u < CPW / 2 - 20:
+            v = -CPL / 2 + 20
+            while v < CPL / 2 - 20:
+                ju, jv = u + (prng() - .5) * 12, v + (prng() - .5) * 12
+                x, z = cp_xz(ju, jv)
+                dens = .42 + .32 * math.sin(ju / 75 + 1.3) * math.cos(jv / 110) + .18 * math.sin(jv / 41 + ju / 57)
+                if -abs(jv - st(76.5)) > -170 and ju < 60: dens += .45            # the Ramble
+                if jv < st(101) and ju < 120: dens += .4                         # the North Woods
+                if prng() < dens and not in_pond(x, z, 14) and not in_meadow(x, z) and not near_path(ju, jv, 9):
+                    add('tree', GREENS[int(prng() * len(GREENS))], x, g0, z, .8 + prng() ** 1.5 * 1.2, 0, 0)
+                # a few lone trees out on the meadows
+                elif in_meadow(x, z) and prng() < .03:
+                    add('tree', '#3f6a30', x, g0, z, 1.4 + prng() * .5, 0, 0)
+                v += STEP
+            u += STEP
+
     # field trees near the loop, and the parks
     TC = []
     gx = X0
@@ -561,15 +732,17 @@ def main():
         if nearStart(x, z): continue
         sz_ = 1.2 + rnd() * .9
         add('tree', pick(rnd, TREEC), x, terrainH(x, z), z, sz_, 0, 0)
+    # the small parks keep the old scatter; Central Park gets its layout
     gx = X0
     while gx < X0 + TW:
         gz = Z0
         while gz < Z0 + TH:
             x = gx + (rnd() - .5) * 12; z = gz + (rnd() - .5) * 12
             gz += 20
-            if not inPark(x, z) or landS(x, z) < 8 or rnd() < .35: continue
+            if not inPark(x, z) or landS(x, z) < 8 or rnd() < .35 or PARKS[0](x, z): continue
             add('tree', '#4f7a35', x, terrainH(x, z), z, .9 + rnd() * .5, 0, 0)
         gx += 20
+    build_central_park()
 
     # a few tugs and ferries on the water by the loop
     nbt = 0
@@ -620,6 +793,18 @@ def main():
                 row += [float(int(fac) % 32), float(int(fac) // 32), 0, 0]
             rows.append(row)
         bufs[k] = rows
+    # beams: unit boxes stretched from p0 to p1 (local y), th thick, any slope
+    rows = []
+    for (ax, ay, az), (bx_, by_, bz_), th, (r, g, b) in BEAMS:
+        Y = np.array([bx_ - ax, by_ - ay, bz_ - az]); L = np.linalg.norm(Y)
+        if L < .01: continue
+        yd = Y / L
+        ref = np.array([0, 1, 0]) if abs(yd[1]) < .9 else np.array([1, 0, 0])
+        X = np.cross(ref, yd); X /= np.linalg.norm(X); Z = np.cross(X, yd)
+        X *= th; Z *= th
+        # the unit box spans y 0..1 and x, z -0.5..0.5, so the origin is p0
+        rows.append([X[0], Y[0], Z[0], ax, X[1], Y[1], Z[1], ay, X[2], Y[2], Z[2], az, r, g, b, 1])
+    if rows: bufs['beam'] = rows
     layout = []
     with open(os.path.join(OUT, 'newyork_prims.bin'), 'wb') as f:
         off = 0
@@ -651,6 +836,7 @@ def main():
         'route_x': [round(float(v), 2) for v in RX], 'route_z': [round(float(v), 2) for v in RZ],
         'route_h': [round(float(v), 5) for v in RH], 'route_b': [round(float(v), 2) for v in RB],
         'bridges': bridges, 'sights': sights, 'landmarks': landmarks,
+        'ponds': PONDS_OUT,
         'sky': ['#5f90bf', '#efe0c4'], 'fog': '#e2dacb', 'fog_far': 4000, 'water': '#3d6f86',
         'music': {'tune': 'rag', 'extra': ['newyork2', 'newyork3'],
                   'titles': {'rag': 'Nova York Rag', 'newyork2': 'Speakeasy on Second Avenue', 'newyork3': 'Skyline Stomp'}},
