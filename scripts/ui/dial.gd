@@ -20,7 +20,7 @@ const ON_LINE := Color("#8fd07a")
 const OFF_LINE := Color("#f08a64")
 
 const CX := 110.0
-const CY := 104.0
+const CY := 108.0
 const R := 80.0
 
 var kind := Kind.RPM
@@ -90,34 +90,27 @@ func _screw(at: Vector2, r: float, slot_ang: float) -> void:
 	draw_line(c - d, c + d, Color("#3a2a10"), 1.3 * k, true)
 
 
-## Brass bezel: four lugs with screws, a graded ring, and the black face.
-func _bezel() -> void:
+static var _bezel_tex: Texture2D
+static var _plate_tex: Texture2D
+
+
+## The black face, a touch lighter towards the top.
+func _face() -> void:
 	var k := _k()
-	var c := _p(CX, CY)
-	# lugs on the diagonals
-	for i in 4:
-		var a := deg_to_rad(45.0 + 90.0 * i)
-		var lc := Vector2(CX, CY) + Vector2(cos(a), sin(a)) * 101.0
-		draw_circle(_p(lc.x + 1, lc.y + 2), 13 * k, Color(0, 0, 0, 0.35))
-		draw_circle(_p(lc.x, lc.y), 13 * k, BRASS_LO)
-		draw_circle(_p(lc.x - 0.6, lc.y - 0.6), 12 * k, BRASS)
-	# drop shadow of the ring on the wood
-	draw_circle(c + Vector2(1.5, 3) * k, (R + 16) * k, Color(0, 0, 0, 0.4))
-	# the ring: dark outer edge, bright crown, dark inner lip
-	var bands := [[R + 16, BRASS_LO], [R + 14.5, BRASS], [R + 12, BRASS_HI], [R + 9, BRASS], [R + 5, BRASS_LO], [R + 2.5, Color("#2a2010")]]
-	for b in bands:
-		draw_circle(c, float(b[0]) * k, b[1])
-	# a highlight across the top of the ring
-	draw_arc(c, (R + 11.5) * k, deg_to_rad(200), deg_to_rad(320), 32, Color(1, 0.96, 0.82, 0.55), 2.2 * k, true)
-	for i in 4:
-		var a := deg_to_rad(45.0 + 90.0 * i)
-		_screw(Vector2(CX, CY) + Vector2(cos(a), sin(a)) * 103.0, 4.4, a + 0.6 * i)
-	# black face, a touch lighter towards the top
+	draw_circle(_p(CX + 2, CY + 4), (R + 27) * k, Color(0, 0, 0, 0.35))
 	var steps := 22
 	for i in steps + 1:
 		var t := 1.0 - float(i) / steps
-		var rr := lerpf(8.0, R, t)
+		var rr := lerpf(8.0, R + 4.0, t)
 		draw_circle(_p(CX, lerpf(CY - 18.0, CY, t)), rr * k, FACE_IN.lerp(FACE_OUT, t))
+
+
+## The brass porthole bezel (assets/ui/bezel.png), its opening sized to the face.
+func _bezel() -> void:
+	if _bezel_tex == null:
+		_bezel_tex = load("res://assets/ui/bezel.png")
+	var outer := (R + 2.0) / 0.756
+	draw_texture_rect(_bezel_tex, Rect2(_p(CX - outer, CY - outer), Vector2(outer, outer) * 2.0 * _k()), false)
 
 
 ## Light on the glass: a soft crescent upper left.
@@ -156,25 +149,29 @@ func _ticks(stp: float, big_every: float) -> void:
 		v += stp
 
 
-## The engraved brass label screwed below the gauge.
-func _nameplate(s: String) -> void:
+## The engraved brass nameplate below the gauge (assets/ui/plate.png, stretched as a nine-patch).
+func _nameplate(txt: String) -> void:
+	if _plate_tex == null:
+		_plate_tex = load("res://assets/ui/plate.png")
 	var k := _k()
-	var w := 92.0
-	var h := 17.0
-	var r := Rect2(_p(CX - w * 0.5, 199), Vector2(w, h) * k)
-	draw_rect(Rect2(r.position + Vector2(1, 2) * k, r.size), Color(0, 0, 0, 0.45))
-	draw_rect(r, BRASS_LO)
-	draw_rect(r.grow(-1.0 * k), BRASS)
-	draw_rect(Rect2(r.position + Vector2(1, 1) * k, Vector2(r.size.x - 2 * k, r.size.y * 0.42)), Color(BRASS_HI, 0.55))
-	_text(_menu, s, 10.5, Vector2(CX, 199 + h * 0.5 + 0.5), Color("#2a1c08"))
-	for x in [CX - w * 0.5 + 6, CX + w * 0.5 - 6]:
-		draw_circle(_p(x, 199 + h * 0.5), 2.0 * k, BRASS_LO)
-		draw_circle(_p(x - 0.4, 199 + h * 0.5 - 0.4), 1.4 * k, BRASS_HI)
+	var w := 104.0
+	var h := 24.0
+	var y := 208.0
+	var r := Rect2(_p(CX - w * 0.5, y), Vector2(w, h) * k)
+	draw_rect(Rect2(r.position + Vector2(1, 2) * k, r.size), Color(0, 0, 0, 0.4))
+	# nine-patch by hand: keep the screw-hole ends, stretch the middle
+	var ts := _plate_tex.get_size()
+	var cap := 36.0
+	var cw := cap * r.size.y / ts.y
+	draw_texture_rect_region(_plate_tex, Rect2(r.position, Vector2(cw, r.size.y)), Rect2(0, 0, cap, ts.y))
+	draw_texture_rect_region(_plate_tex, Rect2(r.position + Vector2(cw, 0), Vector2(r.size.x - 2 * cw, r.size.y)), Rect2(cap, 0, ts.x - 2 * cap, ts.y))
+	draw_texture_rect_region(_plate_tex, Rect2(r.position + Vector2(r.size.x - cw, 0), Vector2(cw, r.size.y)), Rect2(ts.x - cap, 0, cap, ts.y))
+	_text(_menu, txt, 10.5, Vector2(CX, y + h * 0.5 + 0.5), Color("#241808"))
 
 
 func _draw() -> void:
 	var k := _k()
-	_bezel()
+	_face()
 	if target >= 0.0:
 		var col := CARD_COL if card else TARGET_COL
 		var a0 := _ang(target - tol)
@@ -193,4 +190,5 @@ func _draw() -> void:
 		_text(_type, foot, 9, Vector2(CX, CY + 50), Color(NUMERAL, 0.8))
 	_needle(_ang(value))
 	_glass()
+	_bezel()
 	_nameplate("R.P.M." if kind == Kind.RPM else "ALTIMETER")

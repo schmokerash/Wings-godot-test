@@ -7,7 +7,8 @@ extends Control
 
 signal pause_pressed
 
-const H := 80.0
+const H := 94.0
+const LEATHER := 14.0
 const STATE_COLS := {
 	"": [Color("#1c130c"), Color("#0c0705")],
 	"sprint": [Color("#8a2414"), Color("#4a0f08")],
@@ -22,6 +23,7 @@ var city_l: Label
 var title_l: Label
 var time_l: Label
 var tune_l: Label
+var tune_plate: Control
 var bar: ProgressStrip
 var inset: ColorRect
 var inset_mat: ShaderMaterial
@@ -64,11 +66,15 @@ func _ready() -> void:
 	wood.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var wm := ShaderMaterial.new()
 	wm.shader = load("res://shaders/walnut.gdshader")
+	wm.set_shader_parameter("wood", load("res://assets/ui/wood.jpg"))
+	wm.set_shader_parameter("screw", load("res://assets/ui/screw.png"))
+	wm.set_shader_parameter("leather_h", LEATHER)
 	wood.material = wm
 	add_child(wood)
 
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_bottom = -LEATHER
 	row.add_theme_constant_override("separation", 0)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
@@ -81,12 +87,20 @@ func _ready() -> void:
 	lv.alignment = BoxContainer.ALIGNMENT_CENTER
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(lv)
-	city_l = WOB.engrave(WOB.label("", "deco", 14, WOB.GOLD2, 0.1))
-	lv.add_child(city_l)
-	title_l = WOB.engrave(WOB.label("", "type", 11, WOB.CREAM))
+	var plate := _plate(20, 3)
+	plate.size_flags_horizontal = Control.SIZE_FILL
+	lv.add_child(plate)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", -2)
+	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(pv)
+	city_l = WOB.label("", "deco", 11, Color("#241808"), 0.04)
+	city_l.clip_text = true
+	pv.add_child(city_l)
+	title_l = WOB.label("", "type", 10, Color("#2e2010"))
 	title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_l.clip_text = true
-	lv.add_child(title_l)
+	pv.add_child(title_l)
 	var pr := HBoxContainer.new()
 	pr.add_theme_constant_override("separation", 8)
 	pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -98,22 +112,39 @@ func _ready() -> void:
 	pr.add_child(bar)
 	time_l = WOB.engrave(WOB.label("", "type", 11, WOB.CREAM))
 	pr.add_child(time_l)
-	tune_l = WOB.engrave(WOB.label("", "type", 10, WOB.TUNE))
+	tune_plate = _plate(18, -1)
+	tune_plate.size_flags_horizontal = Control.SIZE_FILL
+	tune_plate.visible = false
+	lv.add_child(tune_plate)
+	tune_l = WOB.label("", "type", 9, Color("#2e2010"))
 	tune_l.clip_text = true
 	tune_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	lv.add_child(tune_l)
+	tune_plate.add_child(tune_l)
 
 	# ---- centre: the display window with the split-flap board
 	var mid := _cell(2, 2, 1.6)
 	mid.add_theme_constant_override("margin_top", 4)
 	mid.add_theme_constant_override("margin_bottom", 4)
 	row.add_child(mid)
+	var frame := NinePatchRect.new()
+	frame.texture = load("res://assets/ui/brass_bar.png")
+	frame.patch_margin_left = 12
+	frame.patch_margin_right = 12
+	frame.patch_margin_top = 12
+	frame.patch_margin_bottom = 12
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid.add_child(frame)
+	var im := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		im.add_theme_constant_override("margin_" + side, 5)
+	im.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid.add_child(im)
 	inset = ColorRect.new()
 	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inset_mat = ShaderMaterial.new()
 	inset_mat.shader = load("res://shaders/inset.gdshader")
 	inset.material = inset_mat
-	mid.add_child(inset)
+	im.add_child(inset)
 	var mv := VBoxContainer.new()
 	mv.alignment = BoxContainer.ALIGNMENT_CENTER
 	mv.add_theme_constant_override("separation", 3)
@@ -185,14 +216,33 @@ func _ready() -> void:
 	set_banner("", "", "", "")
 
 
+## A brass nameplate (assets/ui/plate.png) that holds a label, its screw-hole ends kept intact.
+func _plate(side: int, vpad: int) -> Control:
+	var pc := PanelContainer.new()
+	var st := StyleBoxTexture.new()
+	st.texture = load("res://assets/ui/plate_sm.png")
+	st.texture_margin_left = 22
+	st.texture_margin_right = 22
+	st.texture_margin_top = 8
+	st.texture_margin_bottom = 8
+	st.modulate_color = Color(1.3, 1.24, 1.12)
+	st.content_margin_left = side
+	st.content_margin_right = side
+	st.content_margin_top = vpad
+	st.content_margin_bottom = vpad
+	pc.add_theme_stylebox_override("panel", st)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return pc
+
+
 func _cell(pl: int, pr: int, ratio: float) -> MarginContainer:
 	var m := MarginContainer.new()
 	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	m.size_flags_stretch_ratio = ratio
 	m.add_theme_constant_override("margin_left", pl)
 	m.add_theme_constant_override("margin_right", pr)
-	m.add_theme_constant_override("margin_top", 7)
-	m.add_theme_constant_override("margin_bottom", 7)
+	m.add_theme_constant_override("margin_top", 5)
+	m.add_theme_constant_override("margin_bottom", 5)
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.clip_contents = true
 	_cells.append(m)
@@ -227,6 +277,7 @@ func set_progress(t: float, dur: float, text: String) -> void:
 func set_tune(text: String) -> void:
 	if tune_l.text != text:
 		tune_l.text = text
+	tune_plate.visible = text != ""
 
 
 func set_score(v: int) -> void:

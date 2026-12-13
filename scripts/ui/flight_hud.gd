@@ -15,6 +15,7 @@ var cd_box: VBoxContainer
 var cd_num: Label
 var cd_obj: Label
 var flap_tick: AudioStreamPlayer
+var pods: Array = []
 var _cd_tween: Tween
 
 
@@ -31,6 +32,18 @@ func _ready() -> void:
 	dash.flap.tick = flap_tick
 	dash.pause_pressed.connect(func(): pause_pressed.emit())
 
+	# wooden mounts behind the gauges and the SIM console
+	pods = []
+	for i in 3:
+		var pod := ColorRect.new()
+		pod.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pm := ShaderMaterial.new()
+		pm.shader = load("res://shaders/pod.gdshader")
+		pm.set_shader_parameter("wood", load("res://assets/ui/wood.jpg"))
+		pm.set_shader_parameter("screw", load("res://assets/ui/screw.png"))
+		pod.material = pm
+		add_child(pod)
+		pods.append(pod)
 	dial = Dial.new(Dial.Kind.RPM)
 	alti = Dial.new(Dial.Kind.ALT)
 	for d in [dial, alti]:
@@ -49,7 +62,7 @@ func _ready() -> void:
 	dn.button_down.connect(func(): Cadence.adjust_sim(-5))
 	sim_box.add_child(dn)
 	var pill := PanelContainer.new()
-	var ps := WOB.box(Color("#120c08d8"), WOB.GOLD, 2)
+	var ps := WOB.box(Color("#14100c"), Color("#a8823a"), 3, 2)
 	ps.content_margin_left = 14
 	ps.content_margin_right = 14
 	ps.content_margin_top = 10
@@ -64,6 +77,8 @@ func _ready() -> void:
 	var up := IconBtn.new(IconBtn.Icon.UP, Vector2(54, 46))
 	up.button_down.connect(func(): Cadence.adjust_sim(5))
 	sim_box.add_child(up)
+	sim_box.resized.connect(_place_dials)
+	sim_box.visibility_changed.connect(_place_dials)
 	sim_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
 	sim_box.offset_top -= 12
 	sim_box.offset_bottom -= 12
@@ -104,16 +119,30 @@ func _shadow(l: Label, dy: int, glow: int) -> void:
 
 
 func _place_dials() -> void:
+	if cd_num == null or pods.size() < 3:
+		return
 	var s := minf(150.0, size.y - 82.0)
 	dial.size = Vector2(s, s)
 	alti.size = Vector2(s, s)
-	dial.position = Vector2(8, size.y - 8 - s)
-	alti.position = Vector2(size.x - 8 - s, size.y - 8 - s)
+	dial.position = Vector2(14, size.y - 22 - s)
+	alti.position = Vector2(size.x - 14 - s, size.y - 22 - s)
+	# pods: a wooden mount round each gauge (and its nameplate), and one under the SIM controls
+	var rects := [Rect2(0, dial.position.y - 12, s + 28, s + 34), Rect2(size.x - s - 28, alti.position.y - 12, s + 28, s + 34)]
+	var sb := Rect2(sim_box.position - Vector2(16, 12), sim_box.size + Vector2(32, 24))
+	rects.append(Rect2(sb.position.x, sb.position.y, sb.size.x, size.y - sb.position.y))
+	for i in 3:
+		var pod: ColorRect = pods[i]
+		pod.position = rects[i].position
+		pod.size = rects[i].size
+		(pod.material as ShaderMaterial).set_shader_parameter("px", rects[i].size)
+		(pod.material as ShaderMaterial).set_shader_parameter("radius", 30.0 if i < 2 else 18.0)
+	(pods[2] as ColorRect).visible = sim_box.visible
 	cd_num.pivot_offset = Vector2(cd_num.size.x * 0.5, cd_num.size.y * 0.5)
 
 
 func set_sim(rpm: float, visible_now: bool) -> void:
 	sim_box.visible = visible_now
+	(pods[2] as ColorRect).visible = visible_now
 	sim_l.text = "SIM %d RPM" % roundi(rpm)
 
 

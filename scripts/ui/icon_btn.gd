@@ -9,14 +9,24 @@ var icon_kind := Icon.NONE
 var icon_col := Color("#f0d07a")
 
 
-func _init(k := Icon.NONE, sz := Vector2(44, 44), deep := false) -> void:
+func _init(k := Icon.NONE, sz := Vector2(44, 44), _deep := false) -> void:
 	icon_kind = k
 	custom_minimum_size = sz
-	WOB.icon_button_styles(self)
-	if deep:
-		# the dashboard pause button: dark brown gradient, 2 px brass edge
-		var s := WOB.box(Color("#2a1a0e"), WOB.GOLD, 2)
-		add_theme_stylebox_override("normal", s)
+	# a polished brass push-button (assets/ui/brass_bar.png) with a dark engraved icon
+	var tex: Texture2D = load("res://assets/ui/brass_bar.png")
+	var n := StyleBoxTexture.new()
+	n.texture = tex
+	n.set_texture_margin_all(10)
+	var p := n.duplicate() as StyleBoxTexture
+	p.modulate_color = Color(0.72, 0.66, 0.58)
+	var h := n.duplicate() as StyleBoxTexture
+	h.modulate_color = Color(1.1, 1.08, 1.0)
+	add_theme_stylebox_override("normal", n)
+	add_theme_stylebox_override("hover", h)
+	add_theme_stylebox_override("pressed", p)
+	add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	focus_mode = Control.FOCUS_NONE
+	icon_col = Color("#2a1c0a")
 
 
 func _draw() -> void:
