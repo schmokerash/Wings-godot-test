@@ -18,6 +18,17 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Keep Gradle's downloaded libraries between runs, so a build doesn't re-fetch ~60 files from
+      # Maven Central each time (it rate-limits with 429 Too Many Requests).
+      - name: Cache Gradle libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/plugin/build.gradle', '.github/workflows/build-apk.yml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Cache Godot and export templates
         id: godot-cache
         uses: actions/cache@v4
@@ -56,8 +67,13 @@ jobs:
       - name: Build the CadenceBLE plugin (AAR)
         run: |
           chmod +x /tmp/android_src/gradlew
-          /tmp/android_src/gradlew -p android/plugin assembleRelease --no-daemon \
-            -PgodotLib=/tmp/android_src/libs/release/godot-lib.template_release.aar
+          # retry: Maven Central sometimes answers 429 for a minute or two
+          for i in 1 2 3; do
+            /tmp/android_src/gradlew -p android/plugin assembleRelease --no-daemon \
+              -PgodotLib=/tmp/android_src/libs/release/godot-lib.template_release.aar && break
+            [ $i = 3 ] && exit 1
+            echo "Gradle failed (try $i), waiting before retrying"; sleep $((60 * i))
+          done
           mkdir -p addons/cadence_ble/bin
           cp android/plugin/build/outputs/aar/*-release.aar addons/cadence_ble/bin/cadenceble-release.aar
           ls -la addons/cadence_ble/bin
