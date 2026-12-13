@@ -156,7 +156,7 @@ func _debug_args() -> void:
 			"preset": a.get("preset", "30/30"), "sky": a.get("sky", "day")}
 		if a.has("chapter"):
 			def = GameData.story[int(a.chapter) - 1].duplicate(true)
-		prepare_flight(def, a.has("cutscene"))
+		prepare_flight(def, not a.has("cutscene"))
 		if not a.has("cutscene"):
 			cd_n = -1
 			state = "flying"
@@ -1098,14 +1098,14 @@ func _update_hud(dist: float) -> void:
 	fh.dial.big_text = str(roundi(rpm))
 	fh.dial.set_state(rpm, (tr + roundf(WIND_RPM * S.wind)) if tr > 0 else -1.0, tol_rpm, card)
 	var status := ""
-	var st_col := Dial.INKC
+	var st_col := Dial.ON_LINE
 	var tgt_m := -1.0
 	if tr > 0:
 		var ra := Session.alt_from_rpm(tr)
 		tgt_m = _alt_m(ra)
 		var dd: float = ra - S.alt
 		status = (("✉ ON LINE" if card else "ON LINE") if absf(dd) <= tol else ("▲ FASTER" if dd > 0 else "▼ EASIER"))
-		st_col = Color("#2f6a2a") if absf(dd) <= tol else Color("#8c2f1f")
+		st_col = Dial.ON_LINE if absf(dd) <= tol else Dial.OFF_LINE
 	fh.alti.status = status
 	fh.alti.status_col = st_col
 	fh.alti.foot = "%d m a.s.l." % roundi(base_at(dist) + S.alt)

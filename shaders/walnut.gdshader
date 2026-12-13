@@ -1,44 +1,66 @@
-// The dashboard's walnut-and-brass panel (HD #dash): wood gradient with a warm highlight, two sets of
-// fine grain lines, a 3 px brass frame graded top to bottom, and four brass rivets in the corners.
+// The dashboard panel, after a 1920s cockpit: warm figured mahogany, a brass frame on three sides,
+// slotted brass screws in the corners, and a stitched leather roll along the bottom edge.
 shader_type canvas_item;
 uniform vec2 px = vec2(960.0, 80.0);
 
 vec3 hex(int h) { return vec3(float((h >> 16) & 255), float((h >> 8) & 255), float(h & 255)) / 255.0; }
 
-float stripe(vec2 p, float deg, float period, float width) {
-	float a = radians(deg);
-	float s = dot(p, vec2(sin(a), -cos(a)));
-	return step(mod(s, period), width);
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
-vec3 rivet(vec2 p, vec2 c, vec3 col) {
-	float d = length(p - c);
-	if (d < 1.4) return hex(0xfbe6a6);
-	if (d < 2.4) return mix(hex(0xfbe6a6), hex(0x8a6020), (d - 1.4));
-	if (d < 3.0) return mix(hex(0x8a6020), col, (d - 2.4) / 0.6);
-	return col;
+vec3 screw(vec2 p, vec2 c, vec3 col) {
+	vec2 q = p - c;
+	float d = length(q);
+	if (d > 4.2) return d < 5.0 ? col * 0.75 : col;
+	vec3 b = mix(hex(0xf3dc98), hex(0x7a5a1e), clamp((q.x + q.y) / 8.0 + 0.5, 0.0, 1.0));
+	if (d > 3.4) b = hex(0x7a5a1e);
+	// the slot
+	vec2 s = vec2(0.8, 0.6);
+	if (abs(dot(q, vec2(-s.y, s.x))) < 0.55 && d < 3.4) b = hex(0x3a2a10);
+	return b;
 }
 
 void fragment() {
 	vec2 p = UV * px;
-	float v = UV.y;
-	vec3 c = v < 0.55 ? mix(hex(0x4e2e19), hex(0x311c0f), v / 0.55) : mix(hex(0x311c0f), hex(0x22130a), (v - 0.55) / 0.45);
-	vec2 e = (UV - vec2(0.3, 0.0)) / vec2(0.7, 1.0);
-	float r = length(e);
-	c = mix(c, hex(0x6a4024), (1.0 - smoothstep(0.0, 0.6, r)));
-	c = mix(c, vec3(0.0), stripe(p, 87.0, 13.0, 1.0) * 0.22);
-	c = mix(c, vec3(1.0, 0.863, 0.667), stripe(p, 91.0, 9.0, 2.0) * 0.035);
-	c += vec3(1.0, 0.85, 0.63) * 0.2 * step(p.y, 4.0) * step(3.0, p.y);
-	// brass frame
-	float edge = min(min(p.x, px.x - p.x), min(p.y, px.y - p.y));
-	if (edge < 3.0) {
-		vec3 b = v < 0.35 ? mix(hex(0xf6dc94), hex(0xb0802e), v / 0.35) : v < 0.55 ? mix(hex(0xb0802e), hex(0xf0d07a), (v - 0.35) / 0.2) : mix(hex(0xf0d07a), hex(0x7a5418), (v - 0.55) / 0.45);
-		c = b;
+	float leather_h = 9.0;
+	float wood_bottom = px.y - leather_h;
+	vec3 c;
+	if (p.y < wood_bottom) {
+		// figured mahogany: long wavy grain along the panel, darker streaks, a little sheen up top
+		float v = p.y / wood_bottom;
+		float warp = noise(vec2(p.x * 0.006, p.y * 0.05)) * 14.0 + sin(p.x * 0.011) * 4.0;
+		float g = sin((p.y + warp) * 0.55) * 0.5 + 0.5;
+		float fine = noise(vec2(p.x * 0.08, (p.y + warp) * 0.9));
+		vec3 light = hex(0x9a5a30);
+		vec3 dark = hex(0x5a2c14);
+		c = mix(dark, light, 0.35 + 0.35 * g + 0.2 * fine);
+		c *= 0.85 + 0.25 * noise(vec2(p.x * 0.002, 3.0));
+		c = mix(c, c * 0.62, smoothstep(0.55, 1.0, v));
+		c += hex(0xffd6a0) * 0.10 * (1.0 - smoothstep(0.0, 0.45, v));
+		// brass frame on top and sides
+		float edge = min(min(p.x, px.x - p.x), p.y);
+		if (edge < 3.0) {
+			c = mix(hex(0xf3dc98), hex(0x9a7428), clamp(edge / 3.0 + v * 0.4, 0.0, 1.0));
+		} else {
+			c = screw(p, vec2(9.0, 9.0), c);
+			c = screw(p, vec2(px.x - 9.0, 9.0), c);
+			c = screw(p, vec2(9.0, wood_bottom - 7.0), c);
+			c = screw(p, vec2(px.x - 9.0, wood_bottom - 7.0), c);
+		}
+		// the panel's lower edge casts onto the leather
+		c *= mix(1.0, 0.7, smoothstep(wood_bottom - 3.0, wood_bottom, p.y));
 	} else {
-		c = rivet(p, vec2(8.0, 8.0), c);
-		c = rivet(p, vec2(px.x - 8.0, 8.0), c);
-		c = rivet(p, vec2(8.0, px.y - 8.0), c);
-		c = rivet(p, vec2(px.x - 8.0, px.y - 8.0), c);
+		// rolled leather: shaded like a cylinder, with a line of stitching
+		float t = (p.y - wood_bottom) / leather_h;
+		float roll = sin(t * 3.14159);
+		c = mix(hex(0x2a160c), hex(0x6a3a22), roll * 0.9);
+		c *= 0.9 + 0.1 * noise(p * 0.35);
+		if (abs(t - 0.38) < 0.07 && mod(p.x, 7.0) < 3.6) c = mix(c, hex(0xc8b08a), 0.75);
 	}
 	COLOR = vec4(c, 1.0);
 }
