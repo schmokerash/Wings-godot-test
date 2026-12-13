@@ -86,6 +86,15 @@ def main():
     img = Image.open(io.BytesIO(base64.b64decode(D['sdf']))).convert('L')
     SDF = (np.asarray(img, dtype=np.float32) - 128.0) * Q          # metres, + on land
     assert SDF.shape == (H, W)
+    # The map traced the old finger piers as land; at 20 m a pixel they came out as lumpy tongues.
+    # A morphological opening (shrink the land by OPEN_R, grow it back) drops anything narrower than
+    # about 2 x OPEN_R and leaves a clean bulkhead line; the piers are rebuilt properly further down.
+    from scipy import ndimage
+    OPEN_R = 55.0
+    core = SDF > OPEN_R
+    d_core = ndimage.distance_transform_edt(~core) * RES
+    SDF = np.where(core, SDF, OPEN_R - d_core).astype(np.float32)
+    SDF_SMOOTH = ndimage.gaussian_filter(SDF, 3.0)                  # for shore normals that line piers up
 
     def landS(x, z):
         fx = clamp((x - X0) / RES, 0, W - 1.001)
@@ -439,7 +448,7 @@ def main():
         i = clamp(i, 0, MSX - 1); j = clamp(j, 0, MSZ - 1)
         return lerp(lerp(hgrid[j, i], hgrid[j, i + 1], u), lerp(hgrid[j + 1, i], hgrid[j + 1, i + 1], u), v)
 
-    LANDC, PARKC, QUAY, BED, ROCK = (np.array(hexcol(c)) for c in ('#8a857a', '#5f7d45', '#9a9282', '#2f4f52', '#7a7464'))
+    LANDC, PARKC, QUAY, BED, ROCK, MEADOWC, STREETC = (np.array(hexcol(c)) for c in ('#8a857a', '#5f7d45', '#a39b8a', '#2f4f52', '#7a7464', '#86a45a', '#6f6a61'))
     tcol = np.zeros((MSZ + 1, MSX + 1, 3), np.float32)
     tpark = np.zeros((MSZ + 1, MSX + 1), np.float32)
     for j in range(MSZ + 1):
@@ -448,11 +457,12 @@ def main():
             s = landS(x, z)
             bare = rdist(x, z) > 2850
             if s < 0: c = BED
-            elif s < 9: c = QUAY * .5 + ROCK * .5
-            elif bare or s < 60:
+            elif s < 4: c = QUAY                                  # stone bulkhead
+            elif bare:
                 c = PARKC * .7 + LANDC * .3; tpark[j, i] = .8
+            elif s < 18: c = STREETC                              # waterfront street (South St / West St)
             elif inPark(x, z):
-                c = PARKC; tpark[j, i] = .7
+                c = MEADOWC if in_meadow(x, z) else PARKC; tpark[j, i] = .5 if in_meadow(x, z) else .7
             else:
                 c = LANDC * (1 + math.sin(x * .05) * math.cos(z * .043) * .025)
             tcol[j, i] = c
@@ -591,36 +601,73 @@ def main():
         add('far', col, x, terrainH(x, z) - 1, z, w, h, d, -.506, FAC('ny_brick' if (not man or hsh(x, z) < .6) else 'ny_castiron') if man else FAC('ny_brownstone'))
         nf += 1
 
-    # finger piers with their sheds
+    # finger piers: regular rows square to the bulkhead, a deck, a long shed under a pitched roof and a
+    # headhouse on the street end (the 1920s waterfront in the aerial photos)
+    def landS_smooth(x, z):
+        fx = clamp((x - X0) / RES, 0, W - 1.001); fz = clamp((z - Z0) / RES, 0, H - 1.001)
+        i, j = int(fx), int(fz); u, v = fx - i, fz - j
+        G = SDF_SMOOTH
+        return lerp(lerp(G[j, i], G[j, i + 1], u), lerp(G[j + 1, i], G[j + 1, i + 1], u), v)
+    RSH = [(RX[i], RZ[i], RY[i]) for i in range(0, NS, 3)]
+    def route_low(x, z, r, hmax):
+        for a, c_, hy in RSH:
+            if abs(a - x) < r and abs(c_ - z) < r and hy < hmax and math.hypot(a - x, c_ - z) < r: return True
+        return False
+    BRS = ('brooklyn', 'manhattanbr', 'williamsburg', 'queensboro')
+    BRXZ = [P(la, lo) for fn, la, lo, hd in D['lms'] if fn in BRS]
+    LMNB = [P(la, lo) + (LMR.get(fn, 130) * .7,) for fn, la, lo, hd in D['lms'] if fn not in BRS]
+    prng = mulberry32(1898)
+    SHEDC = ['#b5ad9c', '#a39b8a', '#8c8778', '#7f8b7a', '#9c9282', '#b0a48c']
+    ROOFC = ['#a39e92', '#8f8b82', '#b3ad9f', '#7d8580', '#9a948a']
     np_ = 0
     done = []
-    gx = X0
-    while gx < X0 + TW and np_ < PORT:
-        gz = Z0
-        while gz < Z0 + TH and np_ < PORT:
-            x = gx + (rnd() - .5) * 20; z = gz + (rnd() - .5) * 20
-            gz += 45
-            s0 = landS(x, z)
-            if abs(s0) > 10 or rdist(x, z) > 1800: continue
-            dx = -(landS(x + 6, z) - landS(x - 6, z)); dz = -(landS(x, z + 6) - landS(x, z - 6))
-            dl = math.hypot(dx, dz) or 1; dx /= dl; dz /= dl
-            L = 90 + rnd() * 60
-            if any(math.hypot(a - x, c_ - z) < 70 for a, c_ in done): continue
-            ok = landS(x + dx * L, z + dz * L) < -30
-            t = 0
-            while t <= L and ok:
-                px, pz = x + dx * t, z + dz * t
-                if nearRoute(px, pz, 70) or nearStart(px, pz) or (t > 20 and landS(px, pz) > -6): ok = False
-                t += 15
-            if not ok: continue
-            cx, cz = x + dx * L / 2, z + dz * L / 2
-            ry = math.atan2(-dz, dx)
-            add('box', '#4a3c30', cx, -1, cz, L, 2.6, 15, ry)
-            sh = L * .78; scx, scz = x + dx * L * .55, z + dz * L * .55
-            add('box', pick(rnd, ['#7a4a3a', '#6a6a60', '#8a7a60']), scx, 1.6, scz, sh, 6.5, 11, ry)
-            add('gable', '#4a4a4a', scx, 8.1, scz, sh, 2.4, 11.5, ry)
-            done.append((x, z)); np_ += 1
-        gx += 45
+    cand = []
+    for j in range(1, H - 1):
+        for i in range(1, W - 1):
+            if SDF[j, i] > 0 and min(SDF[j, i - 1], SDF[j, i + 1], SDF[j - 1, i], SDF[j + 1, i]) <= 0:
+                x, z = X0 + i * RES, Z0 + j * RES
+                if rdist(x, z) < 2600: cand.append((x, z))
+    for x, z in cand:
+        if np_ >= 900: break
+        if any(abs(a - x) < 96 and abs(c_ - z) < 96 and math.hypot(a - x, c_ - z) < 96 for a, c_ in done): continue
+        gx_ = landS_smooth(x + 10, z) - landS_smooth(x - 10, z); gz_ = landS_smooth(x, z + 10) - landS_smooth(x, z - 10)
+        gl = math.hypot(gx_, gz_)
+        if gl < 1e-3: continue
+        dx, dz = -gx_ / gl, -gz_ / gl                                # out into the water
+        k = 0
+        while landS(x, z) > 0 and k < 12: x += dx * 3; z += dz * 3; k += 1   # walk out to the bulkhead
+        x -= dx * 2; z -= dz * 2
+        t = 8
+        while t < 1400:
+            if landS(x + dx * t, z + dz * t) > 0: break
+            t += 10
+        L = min(150 + prng() * 90, t * .3)                           # at most a third of the channel
+        if L < 70: continue
+        Wd = 24 + prng() * 9
+        ok = True
+        t = 4
+        while t <= L and ok:
+            px, pz = x + dx * t, z + dz * t
+            if landS(px, pz) > (3 if t < 25 else -5) or nearStart(px, pz) or route_low(px, pz, 45, 22): ok = False; break
+            for o in (-.5, .5):
+                if landS(px - dz * Wd * o, pz + dx * Wd * o) > (4 if t < 25 else -4): ok = False
+            t += 12
+        if not ok: continue
+        if any(math.hypot(a - x, c_ - z) < r for a, c_, r in LMNB): continue
+        if any(math.hypot(a - x, c_ - z) < 110 for a, c_ in BRXZ): continue
+        if inPark(x, z): continue
+        ry = math.atan2(-dz, dx)
+        cx, cz = x + dx * L / 2, z + dz * L / 2
+        add('box', '#5b5047', cx, -1.6, cz, L, 3.3, Wd, ry)                            # deck on its piles
+        col = SHEDC[int(prng() * len(SHEDC))]
+        sh = L - 22; sx_, sz_ = x + dx * (20 + sh / 2), z + dz * (20 + sh / 2)
+        hs = 8 + prng() * 3
+        add('box', col, sx_, 1.7, sz_, sh, hs, Wd * .84, ry)                           # shed
+        add('gable', ROOFC[int(prng() * len(ROOFC))], sx_, 1.7 + hs, sz_, sh, 2.6, Wd * .9, ry)  # roof
+        hx, hz = x + dx * 12, z + dz * 12
+        add('fbox', '#c9c1ae', hx, 1.7, hz, 16, hs + 6, Wd * .96, ry, FAC('lon_portland'))  # headhouse
+        add('box', '#8a8476', hx, 7.7 + hs, hz, 17, .8, Wd, ry)
+        done.append((x, z)); np_ += 1
 
     PONDS_OUT = []
 
