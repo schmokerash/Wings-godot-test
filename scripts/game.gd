@@ -13,6 +13,8 @@ const WIND_RPM := Session.WIND_RPM
 const RING_R := 5.5
 
 var level: Level
+var weather: Weather
+var film: ColorRect
 var plane: Node3D
 var corvo: Node3D
 var camera: Camera3D
@@ -102,6 +104,21 @@ func _ready() -> void:
 
 	_make_audio()
 
+	weather = Weather.new(level)
+	add_child(weather)
+	weather.thunder.connect(func(): _sfx("thunder"))
+	var fl := CanvasLayer.new()
+	fl.layer = 5
+	add_child(fl)
+	film = ColorRect.new()
+	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fm := ShaderMaterial.new()
+	fm.shader = load("res://shaders/film.gdshader")
+	film.material = fm
+	fl.add_child(film)
+	apply_film()
+
 	hud = Hud.new()
 	add_child(hud)
 	hud.start_pressed.connect(_on_start)
@@ -110,6 +127,7 @@ func _ready() -> void:
 	hud.quit_pressed.connect(_to_menu)
 	hud.quality_changed.connect(func(high: bool): level.set_quality(high))
 	hud.music_toggled.connect(_on_music_toggled)
+	hud.film_changed.connect(apply_film)
 
 	S = Session.new(level, {"city": "newyork", "demo": true})
 	hud.show_menu()
@@ -128,8 +146,7 @@ func _debug_args() -> void:
 		hud.free_def.mode = a.get("mode", "normal")
 		hud.free_def.preset = a.get("preset", "30/30")
 		hud.free_def.mins = int(a.get("mins", "10"))
-		if a.has("storm"):
-			hud.free_def.look = {"storm": true}
+		hud.free_def.sky = a.get("sky", "day")
 		auto_pilot = a.has("auto")
 		_on_start()
 		cd_n = -1
@@ -411,8 +428,28 @@ func _on_start() -> void:
 	_prepare(hud.free_def.duplicate())
 
 
+## Film look over the 3D view: colour, tinted or silent, and grain (HD applyFilm).
+func apply_film() -> void:
+	var m := film.material as ShaderMaterial
+	var mode := {"color": 0, "tinted": 1, "silent": 2}.get(Cadence.film, 1) as int
+	m.set_shader_parameter("mode", mode)
+	m.set_shader_parameter("grain", (0.13 if mode == 2 else 0.07) if Cadence.grain else 0.0)
+	film.visible = mode != 0 or Cadence.grain
+
+
+func _set_look(key: String, demo: bool) -> void:
+	var L := Looks.get_look(key)
+	level.apply_look(key)
+	weather.set_look(L, demo)
+	var night: bool = L.get("night", false)
+	ring_mat.emission = Color("#ffb030") if night else Color("#6a4208")
+	ring_mat.emission_energy_multiplier = 1.6 if night else 0.6
+
+
 func _prepare(def: Dictionary) -> void:
 	def.city = "newyork"
+	def.look = Looks.get_look(def.get("sky", "day"))
+	_set_look(def.get("sky", "day"), false)
 	for c in ring_root.get_children():
 		c.queue_free()
 	_puffs_reset()
@@ -465,6 +502,7 @@ func _to_menu() -> void:
 		c.queue_free()
 	corvo.visible = false
 	S = Session.new(level, {"city": "newyork", "demo": true})
+	_set_look("day", true)
 	hud.show_menu()
 
 
@@ -653,6 +691,8 @@ func _process(dt: float) -> void:
 	_wave(plane, now)
 	_update_npc(dt, now, dist)
 	_update_puffs(dt)
+	weather.update(dt, now, camera, S.cam_h if S.cam_h != null else 0.0, dist, S.wind,
+		not S.demo and state in ["flying", "countdown", "finishing", "paused"])
 
 	# camera: Star Fox style, lagging into the turns
 	if S.cam_y == null:

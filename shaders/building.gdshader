@@ -9,6 +9,7 @@ uniform sampler2D fac_lon : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D roof_flat : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D roof_slate : source_color, filter_linear_mipmap, repeat_enable;
 uniform float far_fade = 0.0; // 1 on the far carpet: textures blend into the plain block colour with distance
+uniform float night = 0.0;    // 1 at night: a share of the windows are lit
 
 varying vec3 wp;
 varying vec3 wn;
@@ -28,12 +29,20 @@ void fragment() {
 	vec3 n = normalize(wn);
 	vec3 tc;
 	float k;
+	float lit = 0.0;
 	if (abs(n.y) < 0.45) {
 		vec2 hz = normalize(vec2(-n.z, n.x) + 1e-5);
 		float sc = cust.r > 0.5 ? 10.0 : 14.4;
 		vec2 uv = vec2(dot(wp.xz, hz), -wp.y) / sc;
 		tc = cust.r > 0.5 ? texture(fac_lon, uv).rgb : texture(fac_ny, uv).rgb;
 		k = 0.15;
+		if (night > 0.0) {
+			// windows are the dark parts of the facade; light about a quarter of them, warm or amber
+			vec2 cell = floor(uv * vec2(6.0, 5.0));
+			float r = fract(sin(dot(cell + floor(wp.xz / 37.0), vec2(12.9898, 78.233))) * 43758.5453);
+			float win = smoothstep(0.32, 0.14, dot(tc, vec3(0.3333)));
+			lit = win * step(r, 0.27) * (r < 0.135 ? 1.0 : 0.7);
+		}
 	} else {
 		float sc = cust.g > 0.5 ? 4.5 : 12.0;
 		tc = cust.g > 0.5 ? texture(roof_slate, wp.xz / sc).rgb : texture(roof_flat, wp.xz / sc).rgb;
@@ -47,6 +56,7 @@ void fragment() {
 		col = mix(col, lc * 0.9, smoothstep(900.0, 2600.0, d) * far_fade);
 	}
 	ALBEDO = col;
+	EMISSION = vec3(1.0, 0.82, 0.5) * lit * night * 2.2;
 	ROUGHNESS = 0.88;
 	SPECULAR = 0.3;
 }

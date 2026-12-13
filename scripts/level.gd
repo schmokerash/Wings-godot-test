@@ -28,6 +28,12 @@ var sun: DirectionalLight3D
 var env: Environment
 var water: MeshInstance3D
 var _model_cache := {}
+var sky_mat: ShaderMaterial
+var water_mat: ShaderMaterial
+var building_mats: Array[ShaderMaterial] = []
+var clouds: Array[Sprite3D] = []
+var look: Dictionary = {}
+var _anchors: Array = []
 
 
 func load_data(city := "newyork") -> void:
@@ -134,6 +140,89 @@ func build(high_quality: bool) -> void:
 	_build_prims()
 	_build_landmarks()
 	_build_clouds()
+	apply_look("day")
+
+
+## Day, dawn, dusk, night or storm (HD applyLook + worldReset): sky, sun or moon, light, haze,
+## clouds, water, and lit windows at night.
+func apply_look(key: String) -> void:
+	look = Looks.get_look(key)
+	var L := look
+	var sky_c: Array = L.get("sky", info.sky)
+	var fog_c := Color(L.get("fog", info.fog))
+	var night: bool = L.get("night", false)
+	var storm: bool = L.get("storm", false)
+	var top := Color(sky_c[0])
+	var hor := Color(sky_c[1])
+	# the haze sits between the horizon sky and the city's own haze colour
+	var haze := hor.lerp(fog_c, 0.6)
+	sky_mat.set_shader_parameter("top_col", top)
+	sky_mat.set_shader_parameter("hor_col", hor.lerp(haze, 0.35))
+	sky_mat.set_shader_parameter("ground_col", haze)
+	sky_mat.set_shader_parameter("curve", 0.5 if (night or storm) else 0.35)
+	sky_mat.set_shader_parameter("stars", 1.0 if night else 0.0)
+	sky_mat.set_shader_parameter("sun_col", Color(L.col))
+	sky_mat.set_shader_parameter("sun_size", 0.03 if L.get("moon", false) else 0.025)
+	sky_mat.set_shader_parameter("glow", 0.0 if storm else (0.15 if night else 0.35))
+	# the light: the sun by day, the moon at night
+	var el := deg_to_rad(float(L.el))
+	var dir := Vector3(L.az[0] * cos(el), sin(el), L.az[1] * cos(el)).normalized()
+	if L.get("moon", false):
+		dir = Vector3(1500, 900, -3000).normalized()
+	if dir.y < 0.12:
+		dir.y = 0.12
+		dir = dir.normalized()
+	sun.transform = Transform3D(Basis.looking_at(-dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.FORWARD), Vector3.ZERO)
+	sun.light_color = Color(L.col)
+	sun.light_energy = float(L.sun) * float(L.exp) * 0.9
+	if night:
+		# the night sky is too dark to light the scene from: use the moonlit blue instead
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(L.cloud[0])
+		env.ambient_light_energy = 0.85
+	else:
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_energy = float(L.hemi) * 1.5
+	env.tonemap_exposure = 0.95 if key == "day" else (1.15 if night else 1.0)
+	env.fog_light_color = fog_c.lerp(hor, 0.4)
+	var far := float(info.fog_far)
+	env.fog_depth_begin = far * 0.18
+	env.fog_depth_end = far
+	env.fog_sky_affect = 0.15 if night else 0.3
+	# clouds take the look's two cloud colours
+	var c0 := Color(L.cloud[0])
+	var c1 := Color(L.cloud[1])
+	for c in clouds:
+		var k: float = c.get_meta("shade")
+		c.modulate = Color(c0.lerp(c1, k * 0.7), 0.9 if storm else 0.85)
+		c.pixel_size = (3.0 if storm else 2.0) + k * 2.5
+	# water
+	var wc := Color(info.water)
+	var wk := 0.3 if night else (0.6 if storm else 1.0)
+	water_mat.set_shader_parameter("deep", Color(wc.darkened(0.45) * wk, 1.0))
+	water_mat.set_shader_parameter("shallow", Color(wc.darkened(0.25) * wk, 1.0))
+	water_mat.set_shader_parameter("sheen", Color(hor) * (0.35 if night else 0.0))
+	for m in building_mats:
+		m.set_shader_parameter("night", 1.0 if night else 0.0)
+
+
+## Places for searchlights: solid, flat ground beside the loop (HD REAL.anchors, along-the-shore part).
+func anchors() -> Array:
+	if not _anchors.is_empty():
+		return _anchors
+	var d := 0.0
+	while d < length:
+		var p := path_at(d)
+		for o: float in [200.0, -200.0, 320.0, -320.0, 450.0, -450.0]:
+			var px := p.x + cos(p.z) * o
+			var pz := p.y + sin(p.z) * o
+			var g := ground(px, pz)
+			if g > 1 and absf(g - ground(px + 12, pz + 12)) < 4:
+				if not _anchors.any(func(q): return Vector2(q.x - px, q.z - pz).length() < 500):
+					_anchors.append({"x": px, "z": pz, "y": g})
+				break
+		d += 700
+	return _anchors
 
 
 func set_quality(high_quality: bool) -> void:
@@ -145,15 +234,10 @@ func set_quality(high_quality: bool) -> void:
 
 
 func _build_environment() -> void:
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(info.sky[0])
-	sm.sky_horizon_color = Color(info.sky[1])
-	sm.ground_horizon_color = Color(info.fog)
-	sm.ground_bottom_color = Color(info.water)
-	sm.sun_angle_max = 25.0
-	sm.sky_curve = 0.12
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
 	var sky := Sky.new()
-	sky.sky_material = sm
+	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -272,9 +356,7 @@ func _build_water() -> void:
 		fn.fractal_octaves = 3
 		nt.noise = fn
 		mat.set_shader_parameter(k, nt)
-	var wc := Color(info.water)
-	mat.set_shader_parameter("deep", wc.darkened(0.45))
-	mat.set_shader_parameter("shallow", wc.darkened(0.25))
+	water_mat = mat
 	pm.material = mat
 	water = MeshInstance3D.new()
 	water.mesh = pm
@@ -293,6 +375,7 @@ func _build_prims() -> void:
 	bmat.set_shader_parameter("roof_slate", load("res://assets/textures/roof_slate.jpg"))
 	var fmat := bmat.duplicate() as ShaderMaterial
 	fmat.set_shader_parameter("far_fade", 1.0)
+	building_mats = [bmat, fmat]
 	var pmat := ShaderMaterial.new()
 	pmat.shader = load("res://shaders/prim.gdshader")
 
@@ -454,7 +537,9 @@ func _build_clouds() -> void:
 		sp.pixel_size = 2.0 + rnd.randf() * 2.5
 		sp.position = Vector3(cx + cos(a) * d, top_alt + 650.0 + rnd.randf() * 500.0, cz + sin(a) * d)
 		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.set_meta("shade", rnd.randf())
 		add_child(sp)
+		clouds.append(sp)
 
 
 func _cloud_texture() -> ImageTexture:

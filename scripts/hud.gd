@@ -8,6 +8,7 @@ signal pause_pressed
 signal quit_pressed
 signal quality_changed(high: bool)
 signal music_toggled(on: bool)
+signal film_changed
 
 const INK := Color("#2b2118")
 const CREAM := Color("#f3ead6")
@@ -205,6 +206,26 @@ func _build_menu() -> void:
 	g.add_child(_spin(Cadence.low, 30, 90, func(x: float): Cadence.low = x))
 	g.add_child(_label("High cadence (top of sky)", 13))
 	g.add_child(_spin(Cadence.high, 70, 160, func(x: float): Cadence.high = x))
+	g.add_child(_label("Sky", 13))
+	var sk := OptionButton.new()
+	var skies := Looks.NAMES.keys()
+	for k in skies:
+		sk.add_item(Looks.NAMES[k])
+	sk.item_selected.connect(func(i: int): free_def.sky = skies[i])
+	g.add_child(sk)
+	g.add_child(_label("Film look", 13))
+	var fo := OptionButton.new()
+	var films := ["color", "tinted", "silent"]
+	for k in ["Colour", "Tinted", "Silent"]:
+		fo.add_item(k)
+	fo.selected = films.find(Cadence.film)
+	fo.item_selected.connect(func(i: int): Cadence.film = films[i]; Cadence.save_settings(); film_changed.emit())
+	g.add_child(fo)
+	g.add_child(_label("Film grain", 13))
+	var gr := CheckButton.new()
+	gr.button_pressed = Cadence.grain
+	gr.toggled.connect(func(on: bool): Cadence.grain = on; Cadence.save_settings(); film_changed.emit())
+	g.add_child(gr)
 	g.add_child(_label("Graphics", 13))
 	var q := OptionButton.new()
 	q.add_item("HD (shadows, glow)")
