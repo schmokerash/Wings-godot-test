@@ -151,6 +151,8 @@ func _debug_args() -> void:
 		a[kv[0]] = kv[1] if kv.size() > 1 else ""
 	if a.has("screen"):
 		hud.screens.go(a.screen)
+	cruise_lift = float(a.get("lift", str(cruise_lift)))
+	cam_raise = float(a.get("camup", str(cam_raise)))
 	if a.has("fly"):
 		Cadence.sim = float(a.get("sim", "80"))
 		auto_pilot = a.has("auto")
@@ -721,8 +723,19 @@ static func _fmt(t: float) -> String:
 	return "%d:%02d" % [s / 60, s % 60]
 
 
+## Cruise height: the whole flight (plane, rings, postcards) rides this much higher once airborne,
+## easing in after take-off and out before the landing.
+var cruise_lift := 0.0
+## Extra camera height behind the plane (m): looks down on the city more.
+var cam_raise := 0.0
+
+
 func base_at(d: float) -> float:
-	return level.base_at(d) + S.hill_lift(d)
+	var lift := 0.0
+	if cruise_lift > 0.0:
+		var f := (d - S.d0) / SPEED
+		lift = cruise_lift * smoothstep(2.0, 14.0, f) * (1.0 - smoothstep(S.dur - 40.0, S.dur - 8.0, f))
+	return level.base_at(d) + S.hill_lift(d) + lift
 
 
 # ---------------------------------------------------------------- the frame (HD frame())
@@ -820,13 +833,13 @@ func _process(dt: float) -> void:
 
 	# camera: Star Fox style, lagging into the turns
 	if S.cam_y == null:
-		S.cam_y = py + 3.4
+		S.cam_y = py + 3.4 + cam_raise
 		S.cam_h = p.z
 	S.cam_h += wrapf(p.z - S.cam_h, -PI, PI) * minf(1.0, dt * 1.6)
-	S.cam_y += (py + 3.4 - S.cam_y) * minf(1.0, dt * 3.0)
+	S.cam_y += (py + 3.4 + cam_raise - S.cam_y) * minf(1.0, dt * 3.0)
 	var f := Vector3(sin(S.cam_h), 0, -cos(S.cam_h))
 	camera.position = Vector3(p.x - f.x * 13.5, S.cam_y, p.y - f.z * 13.5)
-	camera.look_at(Vector3(p.x + f.x * 28.0, py + 1.2, p.y + f.z * 28.0), Vector3.UP)
+	camera.look_at(Vector3(p.x + f.x * 28.0, py + 1.2 - cam_raise * 0.6, p.y + f.z * 28.0), Vector3.UP)
 	camera.fov += ((60.0 + rpm * 0.06) - camera.fov) * minf(1.0, dt * 2.0)
 	level.water.position = Vector3(snappedf(p.x, 50.0), 0.0, snappedf(p.y, 50.0))
 
