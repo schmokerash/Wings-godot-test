@@ -138,6 +138,7 @@ func build(high_quality: bool) -> void:
 	_build_terrain()
 	_build_water()
 	_build_ponds()
+	_build_meet()
 	_build_prims()
 	_build_landmarks()
 	_build_clouds()
@@ -357,6 +358,43 @@ func _build_terrain() -> void:
 			add_child(mi)
 
 
+## Manaus: the golden-brown Solimões runs beside the black Rio Negro, a soft wavering seam laid over the water.
+func _build_meet() -> void:
+	if not info.has("meet"):
+		return
+	var M: Dictionary = info.meet
+	var nx: int = M.nx
+	var nz: int = M.nz
+	var al := Marshalls.base64_to_raw(M.alpha)
+	var x0: float = M.x0
+	var z0: float = M.z0
+	var dx := (float(M.x1) - x0) / (nx - 1)
+	var dz := (float(M.z1) - z0) / (nz - 1)
+	var c := Color(M.color)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# only the cells that carry some brown, so the black water elsewhere stays untouched
+	for j in nz - 1:
+		for i in nx - 1:
+			var k := j * nx + i
+			if al[k] == 0 and al[k + 1] == 0 and al[k + nx] == 0 and al[k + nx + 1] == 0:
+				continue
+			for q in [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]:
+				var kk: int = (j + int(q[1])) * nx + i + int(q[0])
+				st.set_color(Color(c.r, c.g, c.b, al[kk] / 255.0))
+				st.add_vertex(Vector3(x0 + (i + int(q[0])) * dx, 0.25, z0 + (j + int(q[1])) * dz))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.6
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
 ## Park lakes and the Reservoir: smooth flat ovals of the harbour water over the grass, on a stone or earth rim.
 func _build_ponds() -> void:
 	if not info.has("ponds"):
@@ -454,7 +492,7 @@ func _build_prims() -> void:
 		mi.multimesh = mm
 		mi.name = "City_" + kind
 		match kind:
-			"fbox":
+			"fbox", "pyr":
 				mi.material_override = bmat
 			"far":
 				mi.material_override = fmat

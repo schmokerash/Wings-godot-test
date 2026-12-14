@@ -45,20 +45,26 @@ Open the folder in Godot 4.8 and press Play. The first import takes a minute (mo
 
 ## How the level data is made
 
-The level is baked from the HD repo so the phone doesn't generate the city at startup:
+The levels are baked from the HD repo so the phone doesn't generate a city at startup:
 
 ```
-python3 tools/bake_newyork.py ../asas-de-pedal-hd/game.html   # data/newyork_*.json / .bin
-tools/prepare_models.sh ../asas-de-pedal-hd                   # copies + dequantizes the models
-python3 tools/make_sfx.py                                     # ring / miss / engine sounds
+python3 tools/bake_city.py all ../asas-de-pedal-hd/game.html      # data/<city>_level.json / _terrain.bin / _prims.bin
+python3 tools/bake_city.py paris                                  # or one city
+tools/prepare_models.sh ../asas-de-pedal-hd <folder-with-node_modules>   # landmark models, dequantized and slimmed
+python3 tools/make_facade_arrays.py                               # facade / roof texture arrays from art_src/textures
+python3 tools/make_sfx.py                                         # ring / miss / engine sounds
 ```
 
-`bake_newyork.py` is a port of the HD `makeCity()` and `REAL.STYLE.newyork`: the Catmull-Rom loop,
-the flight floor over the land and bridges, landmark placement, and the street, pier and tree placement.
-It writes the city as ready-made MultiMesh buffers and the terrain as tiles of vertex data.
+`bake_city.py` is a port of the HD `makeCity()` and `REAL.STYLE`: the Catmull-Rom loop, the flight floor over
+the land and bridges, the relief (plateaus, serra ramps, hills, peaks, valleys), the take-off and landing fields,
+landmarks at their real addresses, each city's streets, the forest / fields / desert beyond the towns, palms,
+port wharves and boats. New York adds the Godot edition's own waterfront (bulkhead, finger piers),
+Central Park and the steel Queensboro Bridge. The city is written as ready-made MultiMesh buffers and the
+terrain as a height grid with RGBA8 colours (the phone works out positions and normals).
 
 The HD models use `KHR_mesh_quantization`, which Godot's importer doesn't read, so `prepare_models.sh`
-dequantizes them with gltf-transform (same meshes and textures, plain float vertices).
+dequantizes them with gltf-transform and `tools/slim_model.mjs` keeps only their colour map at 1024 px
+(the plane, pilot and O Corvo keep their full materials). Music is OGG Vorbis (quality 0) from the HD MP3s.
 
 ## Files
 

@@ -1261,6 +1261,11 @@ def bake(html):
         c_, s_ = math.cos(ry), math.sin(ry)
         return [c_ * sx, 0, s_ * sz, x, 0, sy, 0, y, -s_ * sx, 0, c_ * sz, z]
 
+    def roof_slice(r, g, b):
+        if r > g * 1.35 and r > b * 1.6: return RI['terracotta']
+        if b > r * 1.08: return RI['zinc']
+        return RI['slate']
+
     bufs, counts = {}, {}
     for k in KINDS:
         rows = []
@@ -1283,6 +1288,9 @@ def bake(html):
             row = xform(x, y, z, sx, sy, sz, ry) + [r, g, b, 1]
             if k in ('fbox', 'far'):
                 row += [float(int(fac) % 32), float(int(fac) // 32), 0, 0]
+            elif k == 'pyr':
+                # pitched roofs take the roof textures too: terracotta, slate or zinc by their colour
+                row += [0.0, float(roof_slice(r, g, b)), 0, 0]
             rows.append(row)
         bufs[k] = rows
     # beams: unit boxes stretched from p0 to p1 (local y), th thick, any slope
