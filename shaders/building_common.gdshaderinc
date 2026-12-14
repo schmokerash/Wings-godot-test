@@ -3,7 +3,7 @@
 // fills wp, wn, fuv, slice, roof_only and tint.
 uniform sampler2DArray facades : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray roofs : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 fac_info[32];   // x = tile metres, y = bays, z = floors per tile, w = window darkness threshold
+uniform vec4 fac_info[40];   // x = tile metres, y = bays, z = floors per tile, w = window darkness threshold
 uniform float roof_tile[8];
 uniform float far_fade = 0.0; // 1 on the far carpet: textures blend into the plain block colour with distance
 uniform float night = 0.0;    // 1 at night: a share of the windows are lit
@@ -23,7 +23,7 @@ void fragment() {
 	float k;
 	float lit = 0.0;
 	if (roof_only == 0 && abs(n.y) < 0.45) {
-		vec4 fi = fac_info[clamp(slice.x, 0, 31)];
+		vec4 fi = fac_info[clamp(slice.x, 0, 39)];
 		// texture v runs down the image: the image's bottom edge sits on the box's base
 		vec2 uv = vec2(fuv.x, -fuv.y) / fi.x;
 		tc = texture(facades, vec3(uv, float(slice.x))).rgb;

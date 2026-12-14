@@ -102,7 +102,8 @@ GROUND_COL = {'venice': ('#aea490', '#c6bba4'), 'paris': ('#9c968a', '#d2c8b2'),
 TSTREET = {'venice': ('gnd_ven_masegni', 7.0), 'paris': ('gnd_setts', 5.0), 'london': ('gnd_setts', 5.0),
            'lisboa': ('gnd_calcada', 6.0), 'rio': ('gnd_calcada', 6.0), 'cairo': ('gnd_cairo_dust', 14.0),
            'ouropreto': ('gnd_pedemoleque', 5.0), 'salvador': ('gnd_pedemoleque', 5.0), 'palmira': ('gnd_pedemoleque', 5.0),
-           'petropolis': ('gnd_pedemoleque', 5.0), 'manaus': ('gnd_pedemoleque', 5.0)}
+           'petropolis': ('gnd_pedemoleque', 5.0), 'manaus': ('gnd_pedemoleque', 5.0),
+           'newyork': ('gnd_ny_street', 8.0), 'saopaulo': ('gnd_sp_paralelepipedo', 6.0)}
 TBASE = {'saopaulo': 'paving', 'venice': 'paving', 'newyork': 'paving', 'cairo': 'desert', 'manaus': 'forest'}
 FOG_FAR = {'petropolis': 1250, 'saopaulo': 1300}
 CITY_TUNE = {'lisboa': 'corridinho', 'paris': 'musette', 'london': 'musichall', 'venice': 'tarantella', 'cairo': 'caravana', 'newyork': 'rag',
@@ -793,8 +794,8 @@ def bake(html):
     OSMB = None
     if OSMD:
         fcfg = _fc['cities'][KEY]
-        combos = [(FI[f], RI[r]) for f in fcfg['facades'] if f not in ('ny_deco', 'ny_deco_dark') for r in fcfg['roofs'][:1]]
-        if NY: combos = [(FI[f], RI['flat']) for f in ('ny_brick', 'ny_brick', 'ny_brownstone', 'ny_castiron')]
+        combos = [(FI[f], RI[r]) for f in fcfg['facades'] if f not in ('ny_deco', 'ny_deco_dark', 'ny_gothic') for r in fcfg['roofs'][:1]]
+        if NY: combos = [(FI[f], RI['flat']) for f in ('ny_brick', 'ny_tenement', 'ny_brownstone', 'ny_castiron', 'ny_limestone', 'ny_yellowbrick')]
         def keep_out(x, z):
             if nearStart(x, z): return True
             if any(math.hypot(a - x, c_ - z) < r * .45 for a, c_, r in LMXZ): return True
@@ -804,7 +805,7 @@ def bake(html):
             'in_corridor': lambda x, z: rdist(x, z) < OSM_R, 'keep_out': keep_out,
             'facades': combos,
             'grand_facades': [(FI[f], RI[fcfg['roofs'][0]]) for f in fcfg.get('grand', [])] or None,
-            'tall_facades': [(FI['ny_deco'], RI['flat']), (FI['ny_deco_dark'], RI['flat'])] if NY else None,
+            'tall_facades': [(FI['ny_deco'], RI['flat']), (FI['ny_deco_dark'], RI['flat']), (FI['ny_gothic'], RI['flat'])] if NY else None,
             'walls': STY['far'][2], 'out_dir': os.path.join(OUT, 'osm_raw')})
         print('osm: %d buildings, %d triangles in %d chunks' % (OSMB['buildings'], OSMB['tris'], len(OSMB['chunks'])))
 
@@ -864,6 +865,10 @@ def bake(html):
     def B(name, roof='flat'):
         return FAC(name, roof)
 
+    def hp(x, z, names, salt=0.0):
+        # one of several facades by position, without touching the HD layout's random sequence
+        return names[int(hsh(x + salt * 13.1, z - salt * 7.7) * len(names)) % len(names)]
+
     def hpick(x, z, a, b_, k=.5):
         return a if hsh(x, z) < k else b_
 
@@ -874,17 +879,17 @@ def bake(html):
             ry = street(x, z) + (r() - .5) * .08
             if extra('haussmann', 40, .03, x, z, ry, 25): return
             w, h, d = 19 + r() * 6, 17 + r() * 7, 17 + r() * 6
-            pHaus(x, g, z, ry, w, h, d, pick(r, ['#e8dcc4', '#efe4cc', '#ddd0b6', '#e4d8bc']), B('par_haussmann', 'zinc'))
+            pHaus(x, g, z, ry, w, h, d, pick(r, ['#e8dcc4', '#efe4cc', '#ddd0b6', '#e4d8bc']), B(hp(x, z, ['par_haussmann', 'par_haussmann', 'par_plaster', 'par_brick', 'par_grey', 'par_nouveau']), 'zinc'))
         elif KEY == 'london':
             ry = street(x + 400, z) + (r() - .5) * .06
             if r() < .72:
                 w, h, d = 22 + r() * 10, 10 + r() * 5, 10 + r() * 3
                 c_ = pick(r, ['#8a4a3a', '#7a4232', '#94523e', '#a0604a', '#9a5a44'])
-                pBlock(x, g, z, ry, w, h, d, c_, B('lon_stock', 'slate'))
+                pBlock(x, g, z, ry, w, h, d, c_, B(hp(x, z, ['lon_stock', 'lon_redbrick', 'lon_stucco', 'lon_terrace', 'lon_stock']), 'slate'))
                 add('pyr', pick(r, ['#4a4a50', '#5a5048']), x, g + h + 1.1, z, w, 2.2, d, ry)
             else:
                 w, h, d = 16 + r() * 10, 18 + r() * 16, 14 + r() * 8
-                pBlock(x, g, z, ry, w, h, d, pick(r, ['#c8c0b0', '#b8b0a0', '#d4ccb8']), B('lon_portland'))
+                pBlock(x, g, z, ry, w, h, d, pick(r, ['#c8c0b0', '#b8b0a0', '#d4ccb8']), B(hp(x, z, ['lon_portland', 'lon_office', 'lon_redbrick'])))
         elif KEY == 'venice':
             ry = r() * math.pi; w = 9 + r() * 6; h = 8 + r() * 9
             d = w * (.8 + r() * .4)
@@ -936,8 +941,8 @@ def bake(html):
                        10 + r() * 4, 10 + r() * 3, 7 + r() * 5, B(hpick(x, z, 'rio_eclectic', 'colonial', .55), 'terracotta'))
 
     def far_fac(x, z):
-        if KEY == 'paris': return B('par_haussmann', 'zinc')
-        if KEY == 'london': return B('lon_stock', 'slate')
+        if KEY == 'paris': return B(hp(x, z, ['par_haussmann', 'par_plaster', 'par_grey', 'par_brick']), 'zinc')
+        if KEY == 'london': return B(hp(x, z, ['lon_stock', 'lon_terrace', 'lon_redbrick', 'lon_stucco']), 'slate')
         if KEY == 'venice':
             k = int(abs(x * 7.3 + z * 3.1)) % 6
             return B(['ven_plaster_ochre', 'ven_plaster_rose', 'ven_balcony', 'ven_brick', 'ven_gothic', 'ven_plaster_rose'][k], 'coppi')
@@ -987,17 +992,17 @@ def bake(html):
             col = pick(rnd, ['#c9bfae', '#b5a892', '#d8cbb0', '#9a8e7e', '#c4a890'])
             q = hsh(x, z)
             if h > 70 and rnd() < .55:
-                pDeco(x, g, z, ry, w, h, col, FAC('ny_deco' if q < .5 else 'ny_deco_dark'))
+                pDeco(x, g, z, ry, w, h, col, FAC('ny_deco' if q < .4 else ('ny_deco_dark' if q < .75 else 'ny_gothic')))
             else:
                 d = w * (.8 + rnd() * .4); rnd()
-                if h > 70: f = 'ny_deco' if q < .35 else ('ny_deco_dark' if q < .7 else 'ny_brick')
-                elif h > 36: f = 'ny_brick' if q < .55 else 'ny_castiron'
-                else: f = ('ny_brick', 'ny_castiron', 'ny_brownstone')[int(q * 3)]
+                if h > 70: f = 'ny_deco' if q < .3 else ('ny_deco_dark' if q < .55 else ('ny_gothic' if q < .8 else 'ny_limestone'))
+                elif h > 36: f = ('ny_brick', 'ny_castiron', 'ny_limestone', 'ny_yellowbrick')[int(q * 4)]
+                else: f = ('ny_brick', 'ny_castiron', 'ny_brownstone', 'ny_tenement', 'ny_tenement', 'ny_yellowbrick')[int(q * 6)]
                 pBlock(x, g, z, ry, w, h, d, col, FAC(f))
         else:
             wall = pick(rnd, ['#8a4a3a', '#94523e', '#7a4a3a'])
             w = 9 + rnd() * 5; h = 8 + rnd() * 5
-            pHouse(x, g, z, ry, wall, '#4a4a50', w, 12, h, FAC('ny_brownstone' if hsh(x, z) < .6 else 'ny_brick', 'slate'))
+            pHouse(x, g, z, ry, wall, '#4a4a50', w, 12, h, FAC(hp(x, z, ['ny_brownstone', 'ny_brownstone', 'ny_brick', 'ny_tenement']), 'slate'))
         nb += 1
 
     # beyond the detailed streets, the cheap carpet of blocks out to the horizon
@@ -1027,7 +1032,7 @@ def bake(html):
         w = GRID * (.55 + rnd() * .3)
         d = w * (.8 + rnd() * .4)
         col = [min(1, max(0, v * (1 + (rnd() - .5) * .16))) for v in hexcol(pick(rnd, FARC))]
-        add('far', col, x, terrainH(x, z) - 1, z, w, h, d, -.506, FAC('ny_brick' if (not man or hsh(x, z) < .6) else 'ny_castiron') if man else FAC('ny_brownstone'))
+        add('far', col, x, terrainH(x, z) - 1, z, w, h, d, -.506, FAC(hp(x, z, ['ny_brick', 'ny_castiron', 'ny_limestone', 'ny_yellowbrick', 'ny_tenement'])) if man else FAC(hp(x, z, ['ny_brownstone', 'ny_tenement', 'ny_brick'])))
         nf += 1
 
     # finger piers: regular rows square to the bulkhead, a deck, a long shed under a pitched roof and a

@@ -209,6 +209,102 @@
     3,
     3
    ]
+  },
+  {
+   "name": "par_plaster",
+   "tile": 10.2,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "par_brick",
+   "tile": 10.2,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "par_nouveau",
+   "tile": 10.2,
+   "grid": [
+    3,
+    3
+   ]
+  },
+  {
+   "name": "par_grey",
+   "tile": 10.2,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "lon_redbrick",
+   "tile": 10.2,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "lon_stucco",
+   "tile": 10.5,
+   "grid": [
+    3,
+    3
+   ]
+  },
+  {
+   "name": "lon_terrace",
+   "tile": 7.0,
+   "grid": [
+    3,
+    2
+   ]
+  },
+  {
+   "name": "lon_office",
+   "tile": 14.0,
+   "grid": [
+    5,
+    4
+   ]
+  },
+  {
+   "name": "ny_tenement",
+   "tile": 13.0,
+   "grid": [
+    4,
+    4
+   ]
+  },
+  {
+   "name": "ny_limestone",
+   "tile": 14.0,
+   "grid": [
+    5,
+    4
+   ]
+  },
+  {
+   "name": "ny_yellowbrick",
+   "tile": 15.0,
+   "grid": [
+    5,
+    4
+   ]
+  },
+  {
+   "name": "ny_gothic",
+   "tile": 15.0,
+   "grid": [
+    15,
+    4
+   ]
   }
  ],
  "roofs": [
@@ -249,8 +345,12 @@
     "ny_brick",
     "ny_brownstone",
     "ny_castiron",
+    "ny_tenement",
+    "ny_limestone",
+    "ny_yellowbrick",
     "ny_deco",
     "ny_deco_dark",
+    "ny_gothic",
     "warehouse"
    ],
    "roofs": [
@@ -261,21 +361,35 @@
   "london": {
    "facades": [
     "lon_stock",
-    "lon_portland",
+    "lon_redbrick",
+    "lon_stucco",
+    "lon_terrace",
     "warehouse"
    ],
    "roofs": [
     "slate",
     "flat"
+   ],
+   "grand": [
+    "lon_portland",
+    "lon_office"
    ]
   },
   "paris": {
    "facades": [
+    "par_haussmann",
+    "par_plaster",
+    "par_brick",
+    "par_grey",
     "par_haussmann"
    ],
    "roofs": [
     "zinc",
     "slate"
+   ],
+   "grand": [
+    "par_haussmann",
+    "par_nouveau"
    ]
   },
   "lisboa": {

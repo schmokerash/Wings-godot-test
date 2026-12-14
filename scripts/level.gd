@@ -508,7 +508,7 @@ func _build_prims() -> void:
 	var finfo := PackedVector4Array()
 	for f in fcfg.facades:
 		finfo.append(Vector4(f.tile, f.grid[0], f.grid[1], f.get("win", 0.32)))
-	finfo.resize(32)
+	finfo.resize(40)
 	var rtile := PackedFloat32Array()
 	for r in fcfg.roofs:
 		rtile.append(r.tile)
