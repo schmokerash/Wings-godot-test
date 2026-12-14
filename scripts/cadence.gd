@@ -15,7 +15,7 @@ var minutes := 10
 var sprint := 100.0       # HIIT sprint target
 var recover := 65.0       # HIIT recovery target
 var mission_mins := 10    # story & campaign flight length
-var film := "tinted"      # colour, tinted, silent
+var film := "color"       # color, tinted, silent
 var grain := false
 var gfx := "hd"           # "hd" or "fast"
 var music := true
@@ -148,7 +148,7 @@ func load_settings() -> void:
 	sprint = c.get_value("ride", "sprint", sprint)
 	recover = c.get_value("ride", "recover", recover)
 	mission_mins = c.get_value("ride", "mission_mins", mission_mins)
-	film = c.get_value("video", "film", film)
+	film = c.get_value("video", "film_look", film)
 	grain = c.get_value("video", "film_grain", grain)
 	gfx = c.get_value("video", "gfx", gfx)
 	music = c.get_value("audio", "music", music)
@@ -165,7 +165,7 @@ func save_settings() -> void:
 	c.set_value("ride", "sprint", sprint)
 	c.set_value("ride", "recover", recover)
 	c.set_value("ride", "mission_mins", mission_mins)
-	c.set_value("video", "film", film)
+	c.set_value("video", "film_look", film)
 	c.set_value("video", "film_grain", grain)
 	c.set_value("video", "gfx", gfx)
 	c.set_value("audio", "music", music)

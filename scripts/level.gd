@@ -196,7 +196,8 @@ func apply_look(key: String) -> void:
 	var far := float(info.fog_far)
 	env.fog_depth_begin = far * 0.3
 	env.fog_depth_end = far
-	env.fog_sky_affect = 0.15 if night else 0.3
+	# the sky keeps its own colours; the haze only softens the horizon band (sky shader)
+	env.fog_sky_affect = 0.15 if night else 0.0
 	# clouds take the look's two cloud colours
 	var c0 := Color(L.cloud[0])
 	var c1 := Color(L.cloud[1])
