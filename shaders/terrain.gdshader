@@ -4,6 +4,9 @@ shader_type spatial;
 render_mode diffuse_lambert;
 uniform sampler2D paving : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D park : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// the painted ground map over the flight corridor (tools/ground_paint.py); rect = x0, z0, width, depth in metres
+uniform sampler2D ground_map : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec4 ground_rect = vec4(0.0, 0.0, 0.0, 0.0);
 varying vec3 wp;
 varying float pk;
 varying vec3 vc;
@@ -13,14 +16,25 @@ void vertex() {
 	vc = COLOR.rgb;
 }
 void fragment() {
+	vec3 base = pow(vc, vec3(2.2));
+	float pkw = pk;
+	float mapw = 0.0;
+	if (ground_rect.z > 0.0) {
+		vec2 guv = (wp.xz - ground_rect.xy) / ground_rect.zw;
+		vec2 e = min(guv, 1.0 - guv);
+		mapw = smoothstep(0.0, 0.04, min(e.x, e.y));
+		if (mapw > 0.0) {
+			base = mix(base, texture(ground_map, guv).rgb, mapw);
+		}
+	}
 	vec3 pv = texture(paving, wp.xz / 22.0).rgb;
 	vec3 pr = texture(park, wp.xz / 16.0).rgb;
-	vec3 det = mix(pv, pr, clamp(pk, 0.0, 1.0));
+	vec3 det = mix(pv, pr, clamp(pkw, 0.0, 1.0));
 	float l = max(0.08, dot(det, vec3(0.3333)));
 	float dist = length(wp - CAMERA_POSITION_WORLD);
 	float keep = 1.0 - smoothstep(600.0, 2200.0, dist) * 0.6;
-	vec3 base = pow(vc, vec3(2.2));
-	ALBEDO = base * mix(vec3(1.0), det / l, 0.55 * keep);
+	// the painted map carries its own pattern, so the tiled detail texture only adds grain up close
+	ALBEDO = base * mix(vec3(1.0), det / l, mix(0.55, 0.3, mapw) * keep);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;
 }

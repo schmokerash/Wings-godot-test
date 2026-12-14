@@ -154,6 +154,9 @@ func _debug_args() -> void:
 	if a.has("fly"):
 		Cadence.sim = float(a.get("sim", "80"))
 		auto_pilot = a.has("auto")
+		if a.has("gfx"):
+			Cadence.gfx = a.gfx
+			level.set_quality(Cadence.gfx == "hd")
 		var def := {"city": a.get("city", "newyork"), "mode": a.get("mode", "normal"), "mins": int(a.get("mins", "10")),
 			"preset": a.get("preset", "30/30"), "sky": a.get("sky", "day")}
 		if a.has("chapter"):

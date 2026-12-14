@@ -318,6 +318,10 @@ func _build_terrain() -> void:
 	mat.shader = load("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("paving", load("res://assets/textures/%s.jpg" % info.get("tbase", "paving")))
 	mat.set_shader_parameter("park", load("res://assets/textures/%s.jpg" % info.get("park_tex", "park")))
+	if info.has("ground") and ResourceLoader.exists("res://assets/ground/%s.png" % info.city):
+		var g: Dictionary = info.ground
+		mat.set_shader_parameter("ground_map", load("res://assets/ground/%s.png" % info.city))
+		mat.set_shader_parameter("ground_rect", Vector4(g.x0, g.z0, g.w, g.h))
 
 	# one index pattern shared by every tile; tiles let the camera cull what it can't see
 	var idx := PackedInt32Array()

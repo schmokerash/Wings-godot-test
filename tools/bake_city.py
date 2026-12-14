@@ -92,6 +92,11 @@ STYLE = {
     'ouropreto': {'far': [6, 10, ['#f2eee4', '#ece4d0', '#e8d8b0']], 'land': '#9a8a68', 'grid': 15, 'dens': .75, 'setback': 6, 'forest': '#41632e', 'trees': ['#41632e', '#4c6e34', '#567a3a']},
     'palmira': {'far': [6, 10, ['#f2eee4', '#ece4d0', '#e8d8b0']], 'land': '#9aa070', 'grid': 18, 'dens': .72, 'setback': 6, 'forest': '#4f7a35', 'trees': ['#4f7a35', '#5d8a3c', '#46703a', '#557f3a']},
 }
+# the ground map's streets and squares, city by city
+GROUND_COL = {'venice': ('#b9ad97', '#dcd0b8'), 'paris': ('#9c968a', '#d2c8b2'), 'london': ('#817d76', '#c8c0b0'),
+              'newyork': ('#7a756c', '#c9c0ae'), 'lisboa': ('#cfc6b2', '#e6dcc6'), 'cairo': ('#c4a87e', '#dccaa4'),
+              'saopaulo': ('#8c867a', '#cfc4ac'), 'salvador': ('#b3a283', '#d6c8a8'), 'manaus': ('#a99878', '#cfc0a0'),
+              'petropolis': ('#9a8f7a', '#cfc4ac'), 'ouropreto': ('#a8987a', '#cdbf9f'), 'palmira': ('#ac9a76', '#cdbf9f')}
 TBASE = {'saopaulo': 'paving', 'venice': 'paving', 'newyork': 'paving', 'cairo': 'desert', 'manaus': 'forest'}
 FOG_FAR = {'petropolis': 1250, 'saopaulo': 1300}
 CITY_TUNE = {'lisboa': 'corridinho', 'paris': 'musette', 'london': 'musichall', 'venice': 'tarantella', 'cairo': 'caravana', 'newyork': 'rag',
@@ -1290,7 +1295,7 @@ def bake(html):
                 row += [float(int(fac) % 32), float(int(fac) // 32), 0, 0]
             elif k == 'pyr':
                 # pitched roofs take the roof textures too: terracotta, slate or zinc by their colour
-                row += [0.0, float(roof_slice(r, g, b)), 0, 0]
+                row += [0.0, float(roof_slice(r, g, b)), 1.0, 0]
             rows.append(row)
         bufs[k] = rows
     # beams: unit boxes stretched from p0 to p1 (local y), th thick, any slope
@@ -1348,6 +1353,36 @@ def bake(html):
         import base64 as _b64
         MEET = {'x0': mx0, 'z0': mz0, 'x1': mx1, 'z1': mz1, 'nx': mnx + 1, 'nz': mnz + 1, 'color': '#a8773e',
                 'alpha': _b64.b64encode(al.tobytes()).decode()}
+    # ---- the ground map over the flight corridor (tools/ground_paint.py)
+    import ground_paint
+    def fields_mask(Xa, Za, Sa):
+        out = np.zeros(Xa.shape, np.int8)
+        if not D.get('wild') or not TOWNS: return out
+        intown = np.zeros(Xa.shape, bool)
+        for a, c_, r in TOWNS: intown |= (Xa - a) ** 2 + (Za - c_) ** 2 < r * r
+        wild = {'forest': 2, 'fields': 1}.get(D['wild'], 1)
+        if D.get('sand'):
+            lo = LON0 + Xa / KX
+            out[:] = np.where((lo < D['sand'][0]) | (lo > D['sand'][1]), 3, 1)
+        else:
+            out[:] = wild
+            if D.get('band'): out[Sa < D['band']] = 1
+        out[intown | (Sa <= 0)] = 0
+        return out
+    fp = []
+    for k in ('fbox', 'far'):
+        for x, y, z, sx, sy, sz, ry, *_ in prims.get(k, []): fp.append((x, y, z, sx, sy, sz, ry))
+    trees_ = [(x, z, 2.8 * sx) for x, y, z, sx, *_ in prims.get('tree', [])] + [(x, z, 2.6 * sx) for x, y, z, sx, *_ in prims.get('palm', [])]
+    rp = lambda p_: (*P(p_[0], p_[1]), p_[2], p_[3], p_[4])
+    sd = np.array([-.6, -.35]); sd /= np.linalg.norm(sd)
+    GROUND = ground_paint.paint({
+        'key': KEY, 'RX': RX, 'RZ': RZ, 'terrain_rect': (X0, Z0, TW, TH),
+        'sdf': SDF, 'sdf_x0': X0, 'sdf_z0': Z0, 'sdf_res': RES,
+        'tcol': np.concatenate([tcol, tpark[..., None]], -1), 'tcol_x0': X0, 'tcol_z0': Z0, 'tcol_dx': MDX, 'tcol_dz': MDZ,
+        'footprints': fp, 'trees': trees_, 'plazas': [rp(p_) for p_ in D.get('plaza', [])], 'parks': [rp(p_) for p_ in D['parks']],
+        'fields_mask': fields_mask, 'shadow_dir': (float(sd[0]), float(sd[1])), 'dry': DRY,
+        'street': GROUND_COL[KEY][0], 'plaza_col': GROUND_COL[KEY][1], 'quay': STY.get('quay', '#b8ad96'),
+        'out_png': os.path.join(OUT, '..', 'assets', 'ground', KEY + '.png')})
     meta = json.load(open(os.path.join(OUT, 'game.json')))['cities'][KEY]
     tune = CITY_TUNE[KEY]
     extra = {'rio': ['samba2', 'samba3'], 'salvador': ['samba2', 'samba3']}.get(KEY, [KEY + '2', KEY + '3'])
@@ -1372,6 +1407,7 @@ def bake(html):
         'music': {'tune': tune, 'extra': extra, 'titles': titles},
         'terrain': {'nx': MSX + 1, 'nz': MSZ + 1, 'x0': X0, 'z0': Z0, 'dx': MDX, 'dz': MDZ},
         'prims': layout,
+        'ground': GROUND,
     }
     if D.get('meet'):
         level['meet'] = MEET
