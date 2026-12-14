@@ -1,6 +1,6 @@
 class_name Level
 extends Node3D
-## Builds the New York level from the baked data (tools/bake_newyork.py) and answers
+## Builds a city level from the baked data (tools/bake_city.py) and answers
 ## "where is the flight line at distance d" for the game.
 
 const DATA_DIR := "res://data/"
@@ -285,20 +285,38 @@ func _build_terrain() -> void:
 	var nx: int = t.nx
 	var nz: int = t.nz
 	var n := nx * nz
+	# the bake stores heights (float32) and colours (RGBA8); positions follow the grid, normals come from the heights
 	var bytes := FileAccess.get_file_as_bytes(DATA_DIR + info.city + "_terrain.bin")
-	var pos := bytes.slice(0, n * 12).to_vector3_array()
-	heights.resize(n)
-	for i in n:
-		heights[i] = pos[i].y
+	heights = bytes.slice(0, n * 4).to_float32_array()
 	_tnx = nx
 	_tnz = nz
-	var nrm := bytes.slice(n * 12, n * 24).to_vector3_array()
-	var col := bytes.slice(n * 24, n * 40).to_color_array()
+	var x0: float = t.x0
+	var z0: float = t.z0
+	var dx: float = t.dx
+	var dz: float = t.dz
+	var pos := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	var col := PackedColorArray()
+	pos.resize(n)
+	nrm.resize(n)
+	col.resize(n)
+	for j in nz:
+		var jm := maxi(j - 1, 0) * nx
+		var jp := mini(j + 1, nz - 1) * nx
+		var row := j * nx
+		for i in nx:
+			var k := row + i
+			pos[k] = Vector3(x0 + i * dx, heights[k], z0 + j * dz)
+			var gx := (heights[row + mini(i + 1, nx - 1)] - heights[row + maxi(i - 1, 0)]) / (2.0 * dx)
+			var gz := (heights[jp + i] - heights[jm + i]) / (2.0 * dz)
+			nrm[k] = Vector3(-gx, 1.0, -gz).normalized()
+			var o := n * 4 + k * 4
+			col[k] = Color(bytes[o] / 255.0, bytes[o + 1] / 255.0, bytes[o + 2] / 255.0, bytes[o + 3] / 255.0)
 
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/terrain.gdshader")
-	mat.set_shader_parameter("paving", load("res://assets/textures/paving.jpg"))
-	mat.set_shader_parameter("park", load("res://assets/textures/park.jpg"))
+	mat.set_shader_parameter("paving", load("res://assets/textures/%s.jpg" % info.get("tbase", "paving")))
+	mat.set_shader_parameter("park", load("res://assets/textures/%s.jpg" % info.get("park_tex", "park")))
 
 	# one index pattern shared by every tile; tiles let the camera cull what it can't see
 	var idx := PackedInt32Array()
@@ -443,7 +461,7 @@ func _build_prims() -> void:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_:
 				mi.material_override = pmat
-		if kind in ["trunk", "cone", "ico"]:
+		if kind in ["trunk", "cone", "ico", "ptrunk"]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 
@@ -487,6 +505,13 @@ func put_model(name: String, x: float, z: float, ry: float, o: Dictionary) -> No
 		s = o.len / sz.x
 	var sy: float = o.get("sy", s)
 	var sxz: float = o.get("sxz", s)
+	# exact footprints, as HD lmPut is called with 85/(box width) and the like
+	if o.has("fx"):
+		sxz = o.fx / sz.x
+	if o.has("fxz"):
+		sxz = o.fxz / maxf(sz.x, sz.z)
+	if o.has("fy"):
+		sy = o.fy / sz.y
 	var szz: float = o.get("sz", sxz)
 	var holder := Node3D.new()
 	holder.name = "LM_" + str(o.get("label", name))
@@ -543,10 +568,9 @@ func _build_landmarks() -> void:
 				put_model(name, x, z, L.ry, {"sxz": s, "sy": s, "sz": float(L.width) / b.size.z, "y": L.y, "label": "queensboro"})
 			_:
 				var o := {"y": L.y, "label": name}
-				if L.has("h"):
-					o.h = L.h
-				if L.has("len"):
-					o.len = L.len
+				for k in ["h", "len", "fx", "fxz", "fy"]:
+					if L.has(k):
+						o[k] = L[k]
 				put_model(name, x, z, L.ry, o)
 	_shadows_for_models(self)
 

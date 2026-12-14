@@ -1,4 +1,5 @@
-// Ground: baked colours (quay, parks, streets, river bed) with paving / park detail textures on top.
+// Ground: baked colours (quays, parks, streets, fields, river bed) with the city's two detail textures on top:
+// its base ground (paving, grass, desert...) and, weighted by the colour's alpha, park or forest.
 shader_type spatial;
 render_mode diffuse_lambert;
 uniform sampler2D paving : source_color, filter_linear_mipmap_anisotropic, repeat_enable;

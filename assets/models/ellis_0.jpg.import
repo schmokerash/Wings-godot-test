@@ -2,23 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d3qspt0m0qb84"
-path="res://.godot/imported/ellis_0.jpg-204a51c26eeb6eb76910a3589825b538.ctex"
+uid="uid://b60cf5cbnch0"
+path.s3tc="res://.godot/imported/ellis_0.jpg-204a51c26eeb6eb76910a3589825b538.s3tc.ctex"
+path.etc2="res://.godot/imported/ellis_0.jpg-204a51c26eeb6eb76910a3589825b538.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "a66fc15abd8d5afdfda127d6583653ee"
+"md5": "7144a0f17ef3dcb866337f568286b13f"
 }
 
 [deps]
 
 source_file="res://assets/models/ellis_0.jpg"
-dest_files=["res://.godot/imported/ellis_0.jpg-204a51c26eeb6eb76910a3589825b538.ctex"]
+dest_files=["res://.godot/imported/ellis_0.jpg-204a51c26eeb6eb76910a3589825b538.s3tc.ctex", "res://.godot/imported/ellis_0.jpg-204a51c26eeb6eb76910a3589825b538.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

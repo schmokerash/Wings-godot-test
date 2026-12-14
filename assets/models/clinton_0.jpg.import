@@ -2,23 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b5gw8f1cgmrof"
-path="res://.godot/imported/clinton_0.jpg-22d516367d6389788deab4aa94d6721a.ctex"
+uid="uid://cqxb3vb7dr5mg"
+path.s3tc="res://.godot/imported/clinton_0.jpg-22d516367d6389788deab4aa94d6721a.s3tc.ctex"
+path.etc2="res://.godot/imported/clinton_0.jpg-22d516367d6389788deab4aa94d6721a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "94ede4a4dddace653be379ccb2cb67b4"
+"md5": "1a5f93aedc6e622c3024135827047af4"
 }
 
 [deps]
 
 source_file="res://assets/models/clinton_0.jpg"
-dest_files=["res://.godot/imported/clinton_0.jpg-22d516367d6389788deab4aa94d6721a.ctex"]
+dest_files=["res://.godot/imported/clinton_0.jpg-22d516367d6389788deab4aa94d6721a.s3tc.ctex", "res://.godot/imported/clinton_0.jpg-22d516367d6389788deab4aa94d6721a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

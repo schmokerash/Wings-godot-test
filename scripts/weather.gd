@@ -26,6 +26,12 @@ func _init(lv: Level) -> void:
 	level = lv
 
 
+## A different city was loaded: follow it (its sky light is the new baseline for lightning flashes).
+func set_level(lv: Level) -> void:
+	level = lv
+	base_ambient = level.env.ambient_light_energy
+
+
 func _ready() -> void:
 	# rain: short slanted streaks in a box around the camera
 	rain_mesh = ImmediateMesh.new()

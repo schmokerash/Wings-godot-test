@@ -2,23 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b8dhmp845esan"
-path="res://.godot/imported/liberty_0.jpg-bb6d4545cd46be0e98978084ce6347c2.ctex"
+uid="uid://b8w4j7ac0xpnp"
+path.s3tc="res://.godot/imported/liberty_0.jpg-bb6d4545cd46be0e98978084ce6347c2.s3tc.ctex"
+path.etc2="res://.godot/imported/liberty_0.jpg-bb6d4545cd46be0e98978084ce6347c2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "084fca02831cdc72fc217bb91d428ec5"
+"md5": "781b4dc3148208cf012e23388d11c477"
 }
 
 [deps]
 
 source_file="res://assets/models/liberty_0.jpg"
-dest_files=["res://.godot/imported/liberty_0.jpg-bb6d4545cd46be0e98978084ce6347c2.ctex"]
+dest_files=["res://.godot/imported/liberty_0.jpg-bb6d4545cd46be0e98978084ce6347c2.s3tc.ctex", "res://.godot/imported/liberty_0.jpg-bb6d4545cd46be0e98978084ce6347c2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

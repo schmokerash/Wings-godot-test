@@ -45,6 +45,8 @@ var cd_t := 0.0
 var cd_n := 0
 var prop_spin := 0.0
 var auto_pilot := false     # testing aid: pedal to the target cadence
+var loading_layer: CanvasLayer
+var loading_label: Label
 
 
 func _ready() -> void:
@@ -134,7 +136,7 @@ func _ready() -> void:
 	sc.click.connect(func(): _sfx("click"))
 	hud.flight.pause_pressed.connect(_toggle_pause)
 
-	S = Session.new(level, {"city": "newyork", "demo": true})
+	S = Session.new(level, {"city": level.info.city, "demo": true})
 	state = "title"
 	sc.show_screen("title")
 	_debug_args()
@@ -152,11 +154,11 @@ func _debug_args() -> void:
 	if a.has("fly"):
 		Cadence.sim = float(a.get("sim", "80"))
 		auto_pilot = a.has("auto")
-		var def := {"city": "newyork", "mode": a.get("mode", "normal"), "mins": int(a.get("mins", "10")),
+		var def := {"city": a.get("city", "newyork"), "mode": a.get("mode", "normal"), "mins": int(a.get("mins", "10")),
 			"preset": a.get("preset", "30/30"), "sky": a.get("sky", "day")}
 		if a.has("chapter"):
 			def = GameData.story[int(a.chapter) - 1].duplicate(true)
-		prepare_flight(def, not a.has("cutscene"))
+		await prepare_flight(def, not a.has("cutscene"))
 		if not a.has("cutscene"):
 			cd_n = -1
 			state = "flying"
@@ -422,7 +424,7 @@ func _start_music() -> void:
 
 func _play_track() -> void:
 	var key: String = playlist[track_i % playlist.size()]
-	music.stream = load("res://assets/music/%s.mp3" % key)
+	music.stream = load("res://assets/music/%s.ogg" % key)
 	music.play()
 
 
@@ -467,6 +469,46 @@ static func _with_lines(def: Dictionary, lines: Array) -> Dictionary:
 	return d
 
 
+## Swap in another city (terrain, streets, landmarks, music). The menu keeps showing the last city flown.
+func _switch_level(city: String) -> void:
+	if level and level.info.get("city", "") == city:
+		return
+	if level:
+		remove_child(level)
+		level.free()
+	level = Level.new()
+	level.name = "Level"
+	add_child(level)
+	move_child(level, 0)
+	level.load_data(city)
+	level.build(Cadence.gfx == "hd")
+	level.set_quality(Cadence.gfx == "hd")
+	if weather:
+		weather.set_level(level)
+	var m: Dictionary = level.info.music
+	playlist = [m.tune] + m.extra
+
+
+## A plain card while a city is being built (it takes a moment on a phone).
+func _show_loading(city: String) -> void:
+	if not loading_layer:
+		loading_layer = CanvasLayer.new()
+		loading_layer.layer = 30
+		add_child(loading_layer)
+		var bg := ColorRect.new()
+		bg.color = Color("#1a120a")
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		loading_layer.add_child(bg)
+		loading_label = WOB.label("", "deco", 26, WOB.CREAM, 0.12)
+		loading_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		loading_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		loading_layer.add_child(loading_label)
+	var nm: String = GameData.cities.get(city, {}).get("name", city)
+	loading_label.text = "A caminho de %s…" % nm
+	loading_layer.visible = true
+
+
 ## A flight from a mission, a story chapter or the free-flight screen: its cutscene, then the countdown.
 func prepare_flight(def: Dictionary, skip_cutscene := true) -> void:
 	if S and not S.demo:
@@ -474,6 +516,15 @@ func prepare_flight(def: Dictionary, skip_cutscene := true) -> void:
 	def = def.duplicate(true)
 	if not GameData.available(def.get("city", "newyork")):
 		def.city = "newyork"
+	if def.city != level.info.get("city", ""):
+		music.stop()
+		hud.screens.hide_all()
+		_show_loading(def.city)
+		# let the card draw before the build takes over the frame
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_switch_level(def.city)
+		loading_layer.visible = false
 	if def.has("id") and def.get("mode", "normal") != "hiit":
 		def.mins = Cadence.mission_mins
 	def.look = Looks.get_look(def.get("sky", "day"))
@@ -533,7 +584,7 @@ func _to_menu() -> void:
 		c.queue_free()
 	corvo.visible = false
 	hud.set_flight_visible(false)
-	S = Session.new(level, {"city": "newyork", "demo": true})
+	S = Session.new(level, {"city": level.info.city, "demo": true})
 	_set_look("day", true)
 	hud.screens.go("menu")
 

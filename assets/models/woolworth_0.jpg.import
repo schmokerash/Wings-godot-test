@@ -2,23 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bj6iv215tiw4p"
-path="res://.godot/imported/woolworth_0.jpg-d7e0d0252fa8c2874d7b9351ffa45cd9.ctex"
+uid="uid://d07ycs4vc8043"
+path.s3tc="res://.godot/imported/woolworth_0.jpg-d7e0d0252fa8c2874d7b9351ffa45cd9.s3tc.ctex"
+path.etc2="res://.godot/imported/woolworth_0.jpg-d7e0d0252fa8c2874d7b9351ffa45cd9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "00b2164d33df23ad804aa567847cdb01"
+"md5": "5c6247a9f2a7671defc0784faeb31932"
 }
 
 [deps]
 
 source_file="res://assets/models/woolworth_0.jpg"
-dest_files=["res://.godot/imported/woolworth_0.jpg-d7e0d0252fa8c2874d7b9351ffa45cd9.ctex"]
+dest_files=["res://.godot/imported/woolworth_0.jpg-d7e0d0252fa8c2874d7b9351ffa45cd9.s3tc.ctex", "res://.godot/imported/woolworth_0.jpg-d7e0d0252fa8c2874d7b9351ffa45cd9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

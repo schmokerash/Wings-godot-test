@@ -60,6 +60,27 @@ static func unit(kind: String) -> Mesh:
 			m = _lifted(c, 1.3)
 		"crown":
 			m = _crown()
+		"ptrunk":
+			# a palm trunk, 7 m at scale 1, slightly curved
+			var c := CylinderMesh.new()
+			c.top_radius = 0.2
+			c.bottom_radius = 0.3
+			c.height = 7.0
+			c.radial_segments = 5
+			c.rings = 3
+			c.cap_bottom = false
+			var arr := c.get_mesh_arrays()
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			for i in v.size():
+				var y := v[i].y + 3.5
+				v[i] = Vector3(v[i].x + 0.012 * y * y, y, v[i].z)
+			arr[Mesh.ARRAY_VERTEX] = v
+			arr[Mesh.ARRAY_TANGENT] = null
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			m = am
+		"fronds":
+			m = _fronds()
 		_:
 			m = BoxMesh.new()
 	_cache[kind] = m
@@ -127,3 +148,22 @@ static func _crown() -> ArrayMesh:
 			st.add_vertex(o + v[i] * 2.0 * sc)
 	st.generate_normals()
 	return st.commit()
+
+
+## Palm fronds: seven drooping blades from the top of the curved trunk (scale 1: 7 m tall).
+static func _fronds() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top := Vector3(0.012 * 49.0, 7.0, 0)
+	for k in 7:
+		var a := k / 7.0 * TAU + 0.4
+		var d := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-d.z, 0, d.x) * 0.55
+		var mid := top + d * 1.8 + Vector3(0, 0.35, 0)
+		var tip := top + d * 3.6 + Vector3(0, -1.3, 0)
+		for t in [[top, mid + side, mid - side], [mid + side, tip, mid - side]]:
+			for p in t:
+				st.add_vertex(p)
+	st.generate_normals()
+	var m := st.commit()
+	return m
