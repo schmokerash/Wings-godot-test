@@ -320,6 +320,11 @@ func _build_terrain() -> void:
 	mat.shader = load("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("paving", load("res://assets/textures/%s.jpg" % info.get("tbase", "paving")))
 	mat.set_shader_parameter("park", load("res://assets/textures/%s.jpg" % info.get("park_tex", "park")))
+	mat.set_shader_parameter("street", load("res://assets/textures/%s.jpg" % info.get("tstreet", info.get("tbase", "paving"))))
+	mat.set_shader_parameter("tile_m", Vector3(info.get("tbase_m", 22.0), info.get("tstreet_m", 22.0), 16.0))
+	var sm_path := "res://assets/ground/%s_street.png" % info.city
+	if ResourceLoader.exists(sm_path):
+		mat.set_shader_parameter("street_mask", load(sm_path))
 	if info.has("ground") and ResourceLoader.exists("res://assets/ground/%s.png" % info.city):
 		var g: Dictionary = info.ground
 		mat.set_shader_parameter("ground_map", load("res://assets/ground/%s.png" % info.city))
@@ -503,7 +508,7 @@ func _build_prims() -> void:
 	var finfo := PackedVector4Array()
 	for f in fcfg.facades:
 		finfo.append(Vector4(f.tile, f.grid[0], f.grid[1], f.get("win", 0.32)))
-	finfo.resize(24)
+	finfo.resize(32)
 	var rtile := PackedFloat32Array()
 	for r in fcfg.roofs:
 		rtile.append(r.tile)

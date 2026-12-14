@@ -725,9 +725,9 @@ static func _fmt(t: float) -> String:
 
 ## Cruise height: the whole flight (plane, rings, postcards) rides this much higher once airborne,
 ## easing in after take-off and out before the landing.
-var cruise_lift := 0.0
+var cruise_lift := 20.0
 ## Extra camera height behind the plane (m): looks down on the city more.
-var cam_raise := 0.0
+var cam_raise := 2.0
 
 
 func base_at(d: float) -> float:

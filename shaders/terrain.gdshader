@@ -4,6 +4,10 @@ shader_type spatial;
 render_mode diffuse_lambert;
 uniform sampler2D paving : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D park : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// the city's street surface, shown where the street mask (painted with the ground map) says paving
+uniform sampler2D street : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D street_mask : hint_default_black, filter_linear, repeat_disable;
+uniform vec3 tile_m = vec3(22.0, 22.0, 16.0);   // metres per tile: base/country, street, park
 // the painted ground map over the flight corridor (tools/ground_paint.py); rect = x0, z0, width, depth in metres
 uniform sampler2D ground_map : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec4 ground_rect = vec4(0.0, 0.0, 0.0, 0.0);
@@ -27,9 +31,16 @@ void fragment() {
 			base = mix(base, texture(ground_map, guv).rgb, mapw);
 		}
 	}
-	vec3 pv = texture(paving, wp.xz / 22.0).rgb;
-	vec3 pr = texture(park, wp.xz / 16.0).rgb;
+	vec3 pv = texture(paving, wp.xz / tile_m.x).rgb;
+	vec3 pr = texture(park, wp.xz / tile_m.z).rgb;
 	vec3 det = mix(pv, pr, clamp(pkw, 0.0, 1.0));
+	if (mapw > 0.0) {
+		vec2 guv = (wp.xz - ground_rect.xy) / ground_rect.zw;
+		float sw = texture(street_mask, guv).r * mapw;
+		if (sw > 0.003) {
+			det = mix(det, texture(street, wp.xz / tile_m.y).rgb, sw);
+		}
+	}
 	float l = max(0.08, dot(det, vec3(0.3333)));
 	float dist = length(wp - CAMERA_POSITION_WORLD);
 	float keep = 1.0 - smoothstep(600.0, 2200.0, dist) * 0.6;

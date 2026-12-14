@@ -1,48 +1,385 @@
 {
  "_note": "Slice order of assets/textures/arrays/facades.jpg and roofs.jpg. tile = metres one texture covers (square); grid = window bays x floors in one tile (night lighting cells); win = how dark (linear) a pixel must be to count as window, default 0.32.",
  "facades": [
-  {"name": "ny_brick",        "tile": 14.4, "grid": [5, 4]},
-  {"name": "ny_brownstone",   "tile": 10.5, "grid": [3, 3]},
-  {"name": "ny_castiron",     "tile": 21.6, "grid": [12, 6]},
-  {"name": "ny_deco",         "tile": 30.0, "grid": [7, 8]},
-  {"name": "warehouse",       "tile": 12.6, "grid": [4, 3]},
-  {"name": "lon_stock",       "tile": 10.2, "grid": [4, 3]},
-  {"name": "lon_portland",    "tile": 11.0, "grid": [5, 3]},
-  {"name": "par_haussmann",   "tile": 10.8, "grid": [5, 3]},
-  {"name": "lis_azulejo",     "tile": 10.2, "grid": [4, 3]},
-  {"name": "lis_pombaline",   "tile": 10.2, "grid": [4, 3]},
-  {"name": "ven_gothic",      "tile": 10.2, "grid": [4, 3]},
-  {"name": "cai_mashrabiya",  "tile": 10.5, "grid": [5, 3]},
-  {"name": "cai_belle",       "tile": 10.8, "grid": [5, 3]},
-  {"name": "rio_eclectic",    "tile": 10.8, "grid": [4, 3]},
-  {"name": "sp_commercial",   "tile": 14.0, "grid": [5, 4]},
-  {"name": "colonial",        "tile": 8.0,  "grid": [3, 2]},
-  {"name": "salvador_pastel", "tile": 8.0,  "grid": [3, 2]},
-  {"name": "petropolis",      "tile": 8.4,  "grid": [4, 2]},
-  {"name": "manaus",          "tile": 9.0,  "grid": [4, 2]},
-  {"name": "palmira",         "tile": 5.0,  "grid": [3, 1]},
-  {"name": "ny_deco_dark",    "tile": 21.6, "grid": [6, 6], "win": 0.03}
+  {
+   "name": "ny_brick",
+   "tile": 14.4,
+   "grid": [
+    5,
+    4
+   ]
+  },
+  {
+   "name": "ny_brownstone",
+   "tile": 10.5,
+   "grid": [
+    3,
+    3
+   ]
+  },
+  {
+   "name": "ny_castiron",
+   "tile": 21.6,
+   "grid": [
+    12,
+    6
+   ]
+  },
+  {
+   "name": "ny_deco",
+   "tile": 30.0,
+   "grid": [
+    7,
+    8
+   ]
+  },
+  {
+   "name": "warehouse",
+   "tile": 12.6,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "lon_stock",
+   "tile": 10.2,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "lon_portland",
+   "tile": 11.0,
+   "grid": [
+    5,
+    3
+   ]
+  },
+  {
+   "name": "par_haussmann",
+   "tile": 10.8,
+   "grid": [
+    5,
+    3
+   ]
+  },
+  {
+   "name": "lis_azulejo",
+   "tile": 10.2,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "lis_pombaline",
+   "tile": 10.2,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "ven_gothic",
+   "tile": 10.2,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "cai_mashrabiya",
+   "tile": 10.5,
+   "grid": [
+    5,
+    3
+   ]
+  },
+  {
+   "name": "cai_belle",
+   "tile": 10.8,
+   "grid": [
+    5,
+    3
+   ]
+  },
+  {
+   "name": "rio_eclectic",
+   "tile": 10.8,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "sp_commercial",
+   "tile": 14.0,
+   "grid": [
+    5,
+    4
+   ]
+  },
+  {
+   "name": "colonial",
+   "tile": 8.0,
+   "grid": [
+    3,
+    2
+   ]
+  },
+  {
+   "name": "salvador_pastel",
+   "tile": 8.0,
+   "grid": [
+    3,
+    2
+   ]
+  },
+  {
+   "name": "petropolis",
+   "tile": 8.4,
+   "grid": [
+    4,
+    2
+   ]
+  },
+  {
+   "name": "manaus",
+   "tile": 9.0,
+   "grid": [
+    4,
+    2
+   ]
+  },
+  {
+   "name": "palmira",
+   "tile": 5.0,
+   "grid": [
+    3,
+    1
+   ]
+  },
+  {
+   "name": "ny_deco_dark",
+   "tile": 21.6,
+   "grid": [
+    6,
+    6
+   ],
+   "win": 0.03
+  },
+  {
+   "name": "ven_plaster_ochre",
+   "tile": 9.6,
+   "grid": [
+    3,
+    3
+   ]
+  },
+  {
+   "name": "ven_plaster_rose",
+   "tile": 10.2,
+   "grid": [
+    4,
+    3
+   ]
+  },
+  {
+   "name": "ven_brick",
+   "tile": 9.0,
+   "grid": [
+    3,
+    3
+   ]
+  },
+  {
+   "name": "ven_renaissance",
+   "tile": 12.0,
+   "grid": [
+    5,
+    3
+   ]
+  },
+  {
+   "name": "ven_balcony",
+   "tile": 9.6,
+   "grid": [
+    3,
+    3
+   ]
+  }
  ],
  "roofs": [
-  {"name": "flat",          "file": "roof_flat",         "tile": 12.0},
-  {"name": "slate",         "file": "roof_slate",        "tile": 4.5},
-  {"name": "terracotta",    "file": "roof_terracotta",   "tile": 5.0},
-  {"name": "zinc",          "file": "roof_zinc",         "tile": 5.0},
-  {"name": "flat_plaster",  "file": "roof_flat_plaster", "tile": 12.0}
+  {
+   "name": "flat",
+   "file": "roof_flat",
+   "tile": 12.0
+  },
+  {
+   "name": "slate",
+   "file": "roof_slate",
+   "tile": 4.5
+  },
+  {
+   "name": "terracotta",
+   "file": "roof_terracotta",
+   "tile": 5.0
+  },
+  {
+   "name": "zinc",
+   "file": "roof_zinc",
+   "tile": 5.0
+  },
+  {
+   "name": "flat_plaster",
+   "file": "roof_flat_plaster",
+   "tile": 12.0
+  },
+  {
+   "name": "coppi",
+   "file": "roof_ven_coppi",
+   "tile": 5.0
+  }
  ],
  "cities": {
-  "newyork":    {"facades": ["ny_brick", "ny_brownstone", "ny_castiron", "ny_deco", "ny_deco_dark", "warehouse"], "roofs": ["flat", "slate"]},
-  "london":     {"facades": ["lon_stock", "lon_portland", "warehouse"], "roofs": ["slate", "flat"]},
-  "paris":      {"facades": ["par_haussmann"], "roofs": ["zinc", "slate"]},
-  "lisboa":     {"facades": ["lis_azulejo", "lis_pombaline"], "roofs": ["terracotta"]},
-  "venice":     {"facades": ["ven_gothic"], "roofs": ["terracotta"]},
-  "cairo":      {"facades": ["cai_mashrabiya", "cai_belle"], "roofs": ["flat_plaster"]},
-  "rio":        {"facades": ["rio_eclectic", "colonial", "warehouse"], "roofs": ["terracotta", "flat"]},
-  "saopaulo":   {"facades": ["sp_commercial", "rio_eclectic", "warehouse"], "roofs": ["flat", "terracotta"]},
-  "salvador":   {"facades": ["salvador_pastel", "colonial"], "roofs": ["terracotta"]},
-  "ouropreto":  {"facades": ["colonial"], "roofs": ["terracotta"]},
-  "petropolis": {"facades": ["petropolis", "colonial"], "roofs": ["terracotta", "slate"]},
-  "manaus":     {"facades": ["manaus", "colonial"], "roofs": ["terracotta"]},
-  "palmira":    {"facades": ["palmira", "colonial"], "roofs": ["terracotta"]}
+  "newyork": {
+   "facades": [
+    "ny_brick",
+    "ny_brownstone",
+    "ny_castiron",
+    "ny_deco",
+    "ny_deco_dark",
+    "warehouse"
+   ],
+   "roofs": [
+    "flat",
+    "slate"
+   ]
+  },
+  "london": {
+   "facades": [
+    "lon_stock",
+    "lon_portland",
+    "warehouse"
+   ],
+   "roofs": [
+    "slate",
+    "flat"
+   ]
+  },
+  "paris": {
+   "facades": [
+    "par_haussmann"
+   ],
+   "roofs": [
+    "zinc",
+    "slate"
+   ]
+  },
+  "lisboa": {
+   "facades": [
+    "lis_azulejo",
+    "lis_pombaline"
+   ],
+   "roofs": [
+    "terracotta"
+   ]
+  },
+  "venice": {
+   "facades": [
+    "ven_plaster_ochre",
+    "ven_plaster_rose",
+    "ven_balcony",
+    "ven_brick",
+    "ven_plaster_ochre",
+    "ven_plaster_rose"
+   ],
+   "grand": [
+    "ven_gothic",
+    "ven_renaissance"
+   ],
+   "roofs": [
+    "coppi",
+    "terracotta"
+   ]
+  },
+  "cairo": {
+   "facades": [
+    "cai_mashrabiya",
+    "cai_belle"
+   ],
+   "roofs": [
+    "flat_plaster"
+   ]
+  },
+  "rio": {
+   "facades": [
+    "rio_eclectic",
+    "colonial",
+    "warehouse"
+   ],
+   "roofs": [
+    "terracotta",
+    "flat"
+   ]
+  },
+  "saopaulo": {
+   "facades": [
+    "sp_commercial",
+    "rio_eclectic",
+    "warehouse"
+   ],
+   "roofs": [
+    "flat",
+    "terracotta"
+   ]
+  },
+  "salvador": {
+   "facades": [
+    "salvador_pastel",
+    "colonial"
+   ],
+   "roofs": [
+    "terracotta"
+   ]
+  },
+  "ouropreto": {
+   "facades": [
+    "colonial"
+   ],
+   "roofs": [
+    "terracotta"
+   ]
+  },
+  "petropolis": {
+   "facades": [
+    "petropolis",
+    "colonial"
+   ],
+   "roofs": [
+    "terracotta",
+    "slate"
+   ]
+  },
+  "manaus": {
+   "facades": [
+    "manaus",
+    "colonial"
+   ],
+   "roofs": [
+    "terracotta"
+   ]
+  },
+  "palmira": {
+   "facades": [
+    "palmira",
+    "colonial"
+   ],
+   "roofs": [
+    "terracotta"
+   ]
+  }
  }
 }

@@ -81,7 +81,7 @@ def load_data(html_path):
 STYLE = {
     'paris': {'far': [12, 22, ['#d8ccb2', '#cfc2a6', '#e0d6c0', '#c8bca4']], 'land': '#b9ae98', 'quay': '#cfc4ac', 'grid': 25, 'dens': .86, 'setback': 16, 'tree': '#5d7a3e'},
     'london': {'port': 40, 'far': [10, 22, ['#8a5040', '#9a6a50', '#7a4232', '#a06048']], 'land': '#8f8a7c', 'quay': '#a8a090', 'grid': 22, 'dens': .9, 'setback': 14, 'tree': '#3f6a34'},
-    'venice': {'far': [8, 16, ['#c9805a', '#d9a070', '#b86a50', '#e0b890']], 'land': '#a89a86', 'quay': '#c8bca6', 'grid': 19, 'dens': .88, 'setback': 6, 'tree': '#3f5f34'},
+    'venice': {'far': [8, 16, ['#c9805a', '#d9a070', '#b86a50', '#e0b890']], 'land': '#a89a86', 'quay': '#b5aa94', 'grid': 19, 'dens': .88, 'setback': 6, 'tree': '#3f5f34'},
     'newyork': {'port': 70, 'far': [10, 26, ['#8a5040', '#a89a86', '#9a8e7e', '#c9bfae']], 'land': '#8a857a', 'quay': '#a39b8a', 'grid': 34, 'dens': .85, 'setback': 16, 'tree': '#4f7a35'},
     'lisboa': {'port': 26, 'far': [8, 15, ['#f0ece0', '#e8d8b0', '#d89070', '#f2e6cc']], 'land': '#b8a888', 'quay': '#d2c6ac', 'grid': 15, 'dens': .9, 'setback': 12, 'tree': '#5a7a3a'},
     'salvador': {'port': 18, 'far': [7, 14, ['#f2c84a', '#5a9ad8', '#e8786a', '#7ac07a', '#f2f0e8']], 'land': '#b0a080', 'quay': '#cfc2a4', 'grid': 16, 'dens': .85, 'setback': 10, 'forest': '#3f7a35'},
@@ -93,10 +93,16 @@ STYLE = {
     'palmira': {'far': [6, 10, ['#f2eee4', '#ece4d0', '#e8d8b0']], 'land': '#9aa070', 'grid': 18, 'dens': .72, 'setback': 6, 'forest': '#4f7a35', 'trees': ['#4f7a35', '#5d8a3c', '#46703a', '#557f3a']},
 }
 # the ground map's streets and squares, city by city
-GROUND_COL = {'venice': ('#b9ad97', '#dcd0b8'), 'paris': ('#9c968a', '#d2c8b2'), 'london': ('#817d76', '#c8c0b0'),
+GROUND_COL = {'venice': ('#aea490', '#c6bba4'), 'paris': ('#9c968a', '#d2c8b2'), 'london': ('#817d76', '#c8c0b0'),
               'newyork': ('#7a756c', '#c9c0ae'), 'lisboa': ('#cfc6b2', '#e6dcc6'), 'cairo': ('#c4a87e', '#dccaa4'),
               'saopaulo': ('#8c867a', '#cfc4ac'), 'salvador': ('#b3a283', '#d6c8a8'), 'manaus': ('#a99878', '#cfc0a0'),
               'petropolis': ('#9a8f7a', '#cfc4ac'), 'ouropreto': ('#a8987a', '#cdbf9f'), 'palmira': ('#ac9a76', '#cdbf9f')}
+# detail tiles for the terrain shader: city streets (where the ground map says paving) and countryside,
+# with the metres one tile covers
+TSTREET = {'venice': ('gnd_ven_masegni', 7.0), 'paris': ('gnd_setts', 5.0), 'london': ('gnd_setts', 5.0),
+           'lisboa': ('gnd_calcada', 6.0), 'rio': ('gnd_calcada', 6.0), 'cairo': ('gnd_cairo_dust', 14.0),
+           'ouropreto': ('gnd_pedemoleque', 5.0), 'salvador': ('gnd_pedemoleque', 5.0), 'palmira': ('gnd_pedemoleque', 5.0),
+           'petropolis': ('gnd_pedemoleque', 5.0), 'manaus': ('gnd_pedemoleque', 5.0)}
 TBASE = {'saopaulo': 'paving', 'venice': 'paving', 'newyork': 'paving', 'cairo': 'desert', 'manaus': 'forest'}
 FOG_FAR = {'petropolis': 1250, 'saopaulo': 1300}
 CITY_TUNE = {'lisboa': 'corridinho', 'paris': 'musette', 'london': 'musichall', 'venice': 'tarantella', 'cairo': 'caravana', 'newyork': 'rag',
@@ -796,7 +802,9 @@ def bake(html):
         OSMB = osm_city.build({
             'key': KEY, 'osm': OSMD, 'terrainH': terrainH, 'landS': landS,
             'in_corridor': lambda x, z: rdist(x, z) < OSM_R, 'keep_out': keep_out,
-            'facades': combos, 'tall_facades': [(FI['ny_deco'], RI['flat']), (FI['ny_deco_dark'], RI['flat'])] if NY else None,
+            'facades': combos,
+            'grand_facades': [(FI[f], RI[fcfg['roofs'][0]]) for f in fcfg.get('grand', [])] or None,
+            'tall_facades': [(FI['ny_deco'], RI['flat']), (FI['ny_deco_dark'], RI['flat'])] if NY else None,
             'walls': STY['far'][2], 'out_dir': os.path.join(OUT, 'osm_raw')})
         print('osm: %d buildings, %d triangles in %d chunks' % (OSMB['buildings'], OSMB['tris'], len(OSMB['chunks'])))
 
@@ -880,7 +888,8 @@ def bake(html):
         elif KEY == 'venice':
             ry = r() * math.pi; w = 9 + r() * 6; h = 8 + r() * 9
             d = w * (.8 + r() * .4)
-            pBlock(x, g, z, ry, w, h, d, pick(r, ['#d9a070', '#c9705a', '#e8c890', '#e0b0a0', '#f0e0c8', '#b86a50']), B('ven_gothic', 'terracotta')); r()
+            pBlock(x, g, z, ry, w, h, d, pick(r, ['#d9a070', '#c9705a', '#e8c890', '#e0b0a0', '#f0e0c8', '#b86a50']),
+                   B(['ven_plaster_ochre', 'ven_plaster_rose', 'ven_balcony', 'ven_brick', 'ven_gothic', 'ven_renaissance'][int(r() * 6)], 'coppi')); r()
             add('pyr', '#b05a3a', x, g + h + .8, z, w, 1.6, w, ry)
         elif KEY == 'lisboa':
             ry0 = street(x, z + 300)
@@ -929,7 +938,9 @@ def bake(html):
     def far_fac(x, z):
         if KEY == 'paris': return B('par_haussmann', 'zinc')
         if KEY == 'london': return B('lon_stock', 'slate')
-        if KEY == 'venice': return B('ven_gothic', 'terracotta')
+        if KEY == 'venice':
+            k = int(abs(x * 7.3 + z * 3.1)) % 6
+            return B(['ven_plaster_ochre', 'ven_plaster_rose', 'ven_balcony', 'ven_brick', 'ven_gothic', 'ven_plaster_rose'][k], 'coppi')
         if KEY == 'lisboa': return B('lis_azulejo' if int(x * 7.3 + z * 3.1) & 1 else 'lis_pombaline', 'terracotta')
         if KEY == 'cairo': return B(hpick(x, z, 'cai_belle', 'cai_mashrabiya', .6), 'flat_plaster')
         if KEY == 'saopaulo':
@@ -1431,8 +1442,10 @@ def bake(html):
         'bridges': bridges, 'sights': sights, 'landmarks': landmarks,
         'ponds': PONDS_OUT,
         'sky': meta['sky'], 'fog': meta['fog'], 'fog_far': FOG_FAR.get(KEY, 4000), 'water': meta['ground'],
-        'dry': DRY, 'tbase': TBASE.get(KEY, 'grass'),
-        'park_tex': 'park' if KEY in ('paris', 'london', 'venice', 'newyork', 'lisboa') else 'forest',
+        'dry': DRY, 'tbase': {'grass': 'gnd_fields'}.get(TBASE.get(KEY, 'grass'), TBASE.get(KEY, 'grass')),
+        'tbase_m': 16.0 if TBASE.get(KEY, 'grass') == 'grass' else 22.0,
+        'tstreet': TSTREET.get(KEY, ('paving', 22.0))[0], 'tstreet_m': TSTREET.get(KEY, ('paving', 22.0))[1],
+        'park_tex': 'gnd_meadow' if KEY in ('paris', 'london', 'venice', 'newyork', 'lisboa') else 'forest',
         'sand_tex': 'desert' if KEY == 'cairo' else 'beach',
         'music': {'tune': tune, 'extra': extra, 'titles': titles},
         'terrain': {'nx': MSX + 1, 'nz': MSZ + 1, 'x0': X0, 'z0': Z0, 'dx': MDX, 'dz': MDZ},

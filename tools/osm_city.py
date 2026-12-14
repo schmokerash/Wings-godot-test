@@ -170,6 +170,9 @@ def build(ctx):
         # clad: the city's facades by building id, NY's tall ones in deco
         if ctx.get('tall_facades') and h > 60:
             fac, roof = ctx['tall_facades'][int(_hash(oid, 1.7) * len(ctx['tall_facades']))]
+        elif ctx.get('grand_facades') and abs(a) > 280 and h > 11 and _hash(oid, 2.9) < .7:
+            # the big houses (palazzi, churches' neighbours, institutions) wear the grand fronts
+            fac, roof = ctx['grand_facades'][int(_hash(oid, 1.7) * len(ctx['grand_facades']))]
         else:
             fac, roof = ctx['facades'][int(_hash(oid, 1.7) * len(ctx['facades']))]
         tint = walls[int(_hash(oid, 5.3) * len(walls))] * (0.93 + 0.14 * _hash(oid, 7.7))

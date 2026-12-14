@@ -262,4 +262,7 @@ def paint(ctx):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     from PIL import Image
     Image.fromarray(img8, 'RGB').save(out)
+    # where the city's street paving shows (the terrain shader picks the street, country or park detail tile)
+    sm = (np.clip(uw[..., 0] * land, 0, 1) * 255 + .5).astype(np.uint8)
+    Image.fromarray(sm, 'L').resize((max(1, W // 2), max(1, H // 2)), Image.BILINEAR).save(out[:-4] + '_street.png')
     return {'x0': mx0, 'z0': mz0, 'w': mx1 - mx0, 'h': mz1 - mz0, 'mpp': mpp, 'px': [W, H]}
