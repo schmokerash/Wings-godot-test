@@ -280,6 +280,45 @@ def bake(html):
 
     # ------------------------------------------------------------ the flight loop (three.js CatmullRomCurve3, closed, centripetal)
     pts = [(P(la, lo)[0], y, P(la, lo)[1]) for la, lo, y in D['route']]
+    # the showpieces: the loop swings round the Eiffel Tower (and the pyramids), and passes close by the others
+    SHOW = {'paris': [('eiffel', 'orbit', 300), ('notredame', 'pass', 160), ('sacrecoeur', 'pass', 230)],
+            'newyork': [('liberty', 'pass', 150)], 'london': [('stpauls', 'pass', 190)],
+            'venice': [('campanile', 'pass', 150)], 'cairo': [('pyr', 'orbit', 430)],
+            'salvador': [('lacerda', 'pass', 170)], 'lisboa': [('belem', 'pass', 160)]}.get(KEY, [])
+    for fn, mode, r_ in SHOW:
+        cands = [l for l in D['lms'] if l[0] == fn]
+        if not cands: continue
+        lm = max(cands, key=lambda l: (l[4] if len(l) > 4 and l[4] else 0))     # the Great Pyramid among the pyramids
+        Lx, Lz = P(lm[1], lm[2])
+        best = None
+        for i in range(len(pts)):
+            a, b_ = pts[i], pts[(i + 1) % len(pts)]
+            ex, ez = b_[0] - a[0], b_[2] - a[2]
+            ll = ex * ex + ez * ez or 1.0
+            t = max(0.0, min(1.0, ((Lx - a[0]) * ex + (Lz - a[2]) * ez) / ll))
+            qx, qz = a[0] + t * ex, a[2] + t * ez
+            d = math.hypot(qx - Lx, qz - Lz)
+            if best is None or d < best[0]: best = (d, i, t, qx, qz, ex, ez, a[1] + t * (b_[1] - a[1]))
+        d, i, t, qx, qz, ex, ez, y = best
+        if d > 1.0:
+            nx_, nz_ = (qx - Lx) / d, (qz - Lz) / d
+        else:
+            L_ = math.hypot(ex, ez); nx_, nz_ = -ez / L_, ex / L_
+        L_ = math.hypot(ex, ez) or 1.0
+        tx, tz = ex / L_, ez / L_
+        if mode == 'pass':
+            new = [(Lx + nx_ * r_, y, Lz + nz_ * r_)]
+            keep_r = r_ + 60
+        else:
+            sgn = 1.0 if nx_ * tz - nz_ * tx > 0 else -1.0
+            a0 = math.atan2(nz_, nx_)
+            new = [(Lx + math.cos(a0 + sgn * k * math.pi / 4) * r_, y, Lz + math.sin(a0 + sgn * k * math.pi / 4) * r_) for k in range(9)]
+            keep_r = r_ + 140
+        # drop the old control points that would cut across the new swing, then put the swing in at the nearest leg
+        seq = pts[i + 1:] + pts[:i + 1]          # rotate so the leg's end point leads
+        seq = [q for q in seq if math.hypot(q[0] - Lx, q[2] - Lz) > keep_r]
+        pts = new + seq
+        print('route: %s %s at %d m (was %d m)' % (mode, fn, r_, d))
     n = len(pts)
 
     def cr_point(t):
@@ -424,6 +463,7 @@ def bake(html):
     # ------------------------------------------------------------ landmarks
     landmarks = []
     LMXZ = []
+    LAWNS = []            # open ground round the landmarks: lawn (a paved square in Venice)
     FULLBR = {'brooklyn', 'manhattanbr', 'williamsburg'}
     LMR = {'eiffel': 190, 'liberty': 260, 'pyramids': 420, 'sphinx': 120, 'brooklyn': 300, 'manhattanbr': 300, 'williamsburg': 300,
            'queensboro': 280, 'ellis': 110, 'notredame': 110, 'stpauls': 110, 'parliament': 150, 'rialto': 60}
@@ -446,7 +486,13 @@ def bake(html):
         sg = rest[0] if rest else None
         x, z = P(la, lo)
         bi, _ = nearestI(x, z)
-        LMXZ.append((x, z, (sg or 100) * .85 + 40 if fn == 'pyr' else LMR.get(fn, 130)))
+        _sz = MODEL_LM.get(fn, (None, None, {}))[2]
+        _h = _sz.get('h') or _sz.get('fy') or 0
+        _r = (sg or 100) * .85 + 40 if fn == 'pyr' else (LMR.get(fn, 130) if fn in FULLBR or fn in ('queensboro', 'towerbridge', 'rialto', 'liner', 'gbr_meshy')
+                                                        else max(LMR.get(fn, 130), .9 * _h + 70))
+        LMXZ.append((x, z, _r))
+        if fn not in FULLBR and fn not in ('queensboro', 'towerbridge', 'rialto', 'liner', 'pyr', 'sphinx') and not D.get('dry'):
+            LAWNS.append((x, z, _r * .8))
         if fn in FULLBR:
             h = RH[bi]; cx, cz = math.cos(h), math.sin(h)
             for q in range(-640, 641, 35): LMXZ.append((x + cx * q, z + cz * q, 34))
@@ -758,8 +804,11 @@ def bake(html):
 
     _inPark0 = inPark
 
+    def in_lawn(x, z):
+        return KEY != 'venice' and any(math.hypot(x - a, z - c_) < r for a, c_, r in LAWNS) and landS(x, z) > 4
+
     def inPark(x, z):
-        return _inPark0(x, z) or block_park(x, z)
+        return _inPark0(x, z) or block_park(x, z) or in_lawn(x, z)
     LANDC = np.array(hexcol(STY['land'])); QUAY = np.array(hexcol(STY.get('quay', '#b8ad96')))
     PARKC, BED, ROCK, PLAZAC = (np.array(hexcol(c)) for c in ('#5f7d45', '#2f4f52', '#7a7464', '#cfc4ac'))
     MEADOWC, STREETC = np.array(hexcol('#86a45a')), np.array(hexcol('#6f6a61'))
@@ -863,6 +912,7 @@ def bake(html):
     import osm_city
     from shapely.geometry import Point as SPoint
     OSM_R = 1000.0
+    OSM_BUILDINGS = set()     # cities drawn with the mapped houses; the rest keep our own, less crowded blocks
     OSMB = None
     if OSMD:
         fcfg = _fc['cities'][KEY]
@@ -873,6 +923,7 @@ def bake(html):
             if any(math.hypot(a - x, c_ - z) < r * .45 for a, c_, r in LMXZ): return True
             return False
         OSMB = osm_city.build({
+            'buildings': KEY in OSM_BUILDINGS,
             'key': KEY, 'osm': OSMD, 'terrainH': terrainH, 'landS': landS,
             'in_corridor': lambda x, z: rdist(x, z) < OSM_R, 'keep_out': keep_out,
             'facades': combos,
@@ -882,7 +933,7 @@ def bake(html):
         print('osm: %d buildings, %d triangles in %d chunks' % (OSMB['buildings'], OSMB['tris'], len(OSMB['chunks'])))
 
     def osm_here(x, z):
-        return OSMB is not None and rdist(x, z) < OSM_R
+        return OSMB is not None and OSMB['buildings'] > 0 and rdist(x, z) < OSM_R
 
     # lots round each block: two long rows facing the long streets and two short rows closing the ends, leaving a
     # courtyard. Each lot is checked against the water (with the quay set-back), the landmarks and the open ground.
@@ -891,6 +942,11 @@ def bake(html):
         for a_, b_ in ((0, 0), (.5, .5), (.5, -.5), (-.5, .5), (-.5, -.5)):
             px = x + a_ * w * c_ + b_ * d * s_; pz = z - a_ * w * s_ + b_ * d * c_
             if landS(px, pz) < SBK or meshH(px, pz) < 1.5: return False
+        if OSMB is not None and OSMB.get('water_prep') is not None:
+            from shapely.geometry import box as _sbox
+            from shapely import affinity as _aff
+            if OSMB['water_prep'].intersects(_aff.rotate(_sbox(x - w / 2, z - d / 2, x + w / 2, z + d / 2), -ry, use_radians=True)):
+                return False
         return not (inPlaza(x, z) or _inPark0(x, z)) and inTown(x, z)
 
     LOTS, BLOCKS = [], {}
@@ -1548,7 +1604,9 @@ def bake(html):
         'sdf': SDF, 'sdf_x0': X0, 'sdf_z0': Z0, 'sdf_res': RES,
         'tcol': np.concatenate([tcol, tpark[..., None]], -1), 'tcol_x0': X0, 'tcol_z0': Z0, 'tcol_dx': MDX, 'tcol_dz': MDZ,
         'footprints': fp, 'trees': trees_, 'plazas': [rp(p_) for p_ in D.get('plaza', [])], 'parks': [rp(p_) for p_ in D['parks']] + [
-            (*block_centre(*k)[:2], BU - BS, BV - BS, block_centre(*k)[2]) for k, v in _bp_cache.items() if v],
+            (*block_centre(*k)[:2], BU - BS, BV - BS, block_centre(*k)[2]) for k, v in _bp_cache.items() if v] + (
+            [(a, c_, r * 1.5, r * 1.5, .785) for a, c_, r in LAWNS] + [(a, c_, r * 1.5, r * 1.5, 0.0) for a, c_, r in LAWNS]
+            if KEY != 'venice' else []),
         'fields_mask': fields_mask, 'shadow_dir': (float(sd[0]), float(sd[1])), 'dry': DRY,
         'osm': OSMB,
         'street': GROUND_COL[KEY][0], 'plaza_col': GROUND_COL[KEY][1], 'quay': STY.get('quay', '#b8ad96'),

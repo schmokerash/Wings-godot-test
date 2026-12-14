@@ -147,7 +147,7 @@ def build(ctx):
     def emit(cell, rows):
         chunks.setdefault(cell, []).append(rows)
 
-    for b in osm['buildings']:
+    for b in (osm['buildings'] if ctx.get('buildings', True) else []):
         if b.get('part'): continue
         ring = b['p'][:-1] if b['p'][0] == b['p'][-1] else b['p']
         if len(ring) < 3: continue
@@ -323,4 +323,5 @@ def build(ctx):
     return {'chunks': layout, 'water': key + '_water.bin' if water_rows else None,
             'land': key + '_land.bin' if land_rows else None, 'buildings': nb,
             'tris': sum(L['verts'] for L in layout) // 3, 'footprints': footprints, 'covered': covered,
-            'roads': osm['roads'], 'areas': osm['areas'], 'water_polys': [r for p in getattr(water_union, 'geoms', [water_union]) for r in [list(p.exterior.coords)] + [list(i.coords) for i in p.interiors]] if water_union is not None and not water_union.is_empty else []}
+            'roads': osm['roads'] if footprints else [], 'areas': osm['areas'] if footprints else [],
+            'water_prep': prep(water_union.buffer(2.0)) if water_union is not None and not water_union.is_empty else None, 'water_polys': [r for p in getattr(water_union, 'geoms', [water_union]) for r in [list(p.exterior.coords)] + [list(i.coords) for i in p.interiors]] if water_union is not None and not water_union.is_empty else []}
