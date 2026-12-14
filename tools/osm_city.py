@@ -71,7 +71,6 @@ def build(ctx):
         if abs(a) < 14: continue
         cx = sum(p[0] for p in ring) / len(ring); cz = sum(p[1] for p in ring) / len(ring)
         if not ctx['in_corridor'](cx, cz) or ctx['keep_out'](cx, cz): continue
-        if landS(cx, cz) < -2: continue                      # in the HD sea (old coastline): skip
         # height: tags, then storeys, era cap
         oid = b['id']
         h = b.get('h')
@@ -93,7 +92,8 @@ def build(ctx):
         holes = [r[:-1] if r[0] == r[-1] else r for r in b.get('holes', []) if len(r) >= 4]
         if a < 0: ring = ring[::-1]                          # outer ring anticlockwise in (x, z): area > 0
         holes = [hh[::-1] if _area(hh) > 0 else hh for hh in holes]   # holes clockwise
-        base = min(th(p[0], p[1]) for p in ring) - .4
+        # an OSM outline is land even where the coarse HD coastline has sea: stand it on the water line
+        base = max(min(th(p[0], p[1]) for p in ring), .2) - .4
         top = base + h + .4
         rows = []
 

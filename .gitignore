@@ -7,3 +7,4 @@
 /android/plugin/build/
 /android/plugin/.gradle/
 /addons/cadence_ble/bin/*.aar
+data/osm_raw/*.bin
