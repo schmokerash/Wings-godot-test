@@ -16,22 +16,9 @@ static func unit(kind: String) -> Mesh:
 			b.size = Vector3.ONE
 			m = _lifted(b, 0.5)
 		"pyr":
-			var c := CylinderMesh.new()
-			c.top_radius = 0.0
-			c.bottom_radius = sqrt(0.5)
-			c.height = 1.0
-			c.radial_segments = 4
-			c.rings = 0
-			c.cap_bottom = false
-			m = _lifted(c, 0.5, PI / 4, true)
+			m = _spike(4, sqrt(0.5), PI / 4)
 		"cone":
-			var c := CylinderMesh.new()
-			c.top_radius = 0.0
-			c.bottom_radius = 1.0
-			c.height = 1.0
-			c.radial_segments = 6
-			c.rings = 0
-			m = _lifted(c, 0.5, 0.0, true)
+			m = _spike(6, 1.0, 0.0)
 		"cyl":
 			var c := CylinderMesh.new()
 			c.top_radius = 1.0
@@ -110,6 +97,29 @@ static func _lifted(p: PrimitiveMesh, dy: float, ry := 0.0, flat := false) -> Ar
 		return st.commit()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
+
+
+## Pyramid / cone, base on y = 0 (radius r, corners from angle rot), apex at y = 1, one flat normal per side.
+## Built by hand: a cylinder mesh with a zero top radius leaves zero-area triangles at the apex whose normals
+## come out NaN, and some phone GPUs smear that into a black patch round the peak of every roof.
+static func _spike(sides: int, r: float, rot: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var apex := Vector3(0, 1, 0)
+	for k in sides:
+		var a0 := rot + TAU * k / sides
+		var a1 := rot + TAU * (k + 1) / sides
+		var p0 := Vector3(cos(a0) * r, 0, sin(a0) * r)
+		var p1 := Vector3(cos(a1) * r, 0, sin(a1) * r)
+		var mid := (p0 + p1) * 0.5
+		var nrm := (p1 - p0).cross(apex - p0).normalized()
+		if nrm.dot(Vector3(mid.x, 0.0, mid.z)) < 0.0:
+			nrm = -nrm
+		st.set_normal(nrm)
+		# same order as the gable's faces: the +tangent corner, the apex, then the other corner
+		for p in [p0, apex, p1]:
+			st.add_vertex(p)
+	return st.commit()
 
 
 ## Gable roof: triangle (-.5,0) (.5,0) (0,1) in x/y, 1 deep in z.
