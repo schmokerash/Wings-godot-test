@@ -97,6 +97,18 @@ GROUND_COL = {'venice': ('#aea490', '#c6bba4'), 'paris': ('#9c968a', '#d2c8b2'),
               'newyork': ('#7a756c', '#c9c0ae'), 'lisboa': ('#cfc6b2', '#e6dcc6'), 'cairo': ('#c4a87e', '#dccaa4'),
               'saopaulo': ('#8c867a', '#cfc4ac'), 'salvador': ('#b3a283', '#d6c8a8'), 'manaus': ('#a99878', '#cfc0a0'),
               'petropolis': ('#9a8f7a', '#cfc4ac'), 'ouropreto': ('#a8987a', '#cdbf9f'), 'palmira': ('#ac9a76', '#cdbf9f')}
+
+
+def _dk(h, k):
+    r, g, b = hexcol(h)
+    return '#%02x%02x%02x' % tuple(int(round(c * k * 255)) for c in (r, g, b))
+
+
+# the ground ran pale beside the buildings: land, quays and paving a step darker everywhere
+for _c in STYLE.values():
+    for _k in ('land', 'quay'):
+        if _k in _c: _c[_k] = _dk(_c[_k], .88)
+GROUND_COL = {k: (_dk(a, .9), _dk(b, .84)) for k, (a, b) in GROUND_COL.items()}
 # detail tiles for the terrain shader: city streets (where the ground map says paving) and countryside,
 # with the metres one tile covers
 TSTREET = {'venice': ('gnd_ven_masegni', 7.0), 'paris': ('gnd_setts', 5.0), 'london': ('gnd_setts', 5.0),
@@ -688,6 +700,66 @@ def bake(html):
     # ground colours: the city's own land, quays, parks and squares, then forest, fields or desert beyond the towns
     # (alpha of the terrain colour = park/forest texture weight, as in the HD splat)
     STY = STYLE[KEY]
+
+    # ---- the block grid: streets between perimeter blocks (houses round a courtyard), some blocks left as parks.
+    # The city is cut into superblocks; each keeps its own street angle, so the grid turns gently across town.
+    # u-block, v-block, street width, park share, house depth, house frontage (min, max)
+    BU, BV, BS, BPARK, BDEP, BSEG = {
+        'paris': (116, 116, 20, .07, 15, (16, 26)), 'london': (98, 74, 15, .08, 12, (12, 22)),
+        'newyork': (76, 250, 20, .03, 40, (18, 30)), 'venice': (46, 46, 7, .03, 11, (9, 15)),
+        'lisboa': (60, 60, 11, .05, 11, (10, 15)), 'cairo': (56, 56, 10, .04, 13, (11, 18)),
+        'saopaulo': (92, 92, 15, .06, 14, (14, 24)), 'salvador': (52, 64, 11, .05, 10, (9, 13)),
+        'manaus': (58, 58, 12, .06, 10, (9, 14)), 'petropolis': (58, 72, 12, .08, 10, (10, 15)),
+        'ouropreto': (48, 60, 10, .04, 9, (8, 12)), 'palmira': (58, 58, 12, .06, 10, (9, 13))}[KEY]
+    SBK = 8 if KEY == 'venice' else max(STY['setback'], 24)     # houses keep a quay and a road back from the water
+    SBS = 720.0
+
+    def sb_frame(x, z):
+        i_, j_ = math.floor((x - X0) / SBS), math.floor((z - Z0) / SBS)
+        cx, cz = X0 + (i_ + .5) * SBS, Z0 + (j_ + .5) * SBS
+        th = -.506 if NY else street(cx + (400 if KEY == 'london' else 0), cz + (300 if KEY == 'lisboa' else 0))
+        return i_, j_, cx, cz, th
+
+    def bhash(*a):
+        v = math.sin(sum(k * m for k, m in zip(a, (12.9898, 78.233, 37.719, 4.581)))) * 43758.5453
+        return v - math.floor(v)
+
+    def block_at(x, z):
+        """(superblock i, j, block bu, bv, inside-the-block?) for a point"""
+        i_, j_, cx, cz, th = sb_frame(x, z)
+        c_, s_ = math.cos(th), math.sin(th)
+        dx, dz = x - cx, z - cz
+        u, v = dx * c_ - dz * s_, dx * s_ + dz * c_
+        bu, bv = math.floor(u / BU), math.floor(v / BV)
+        fu, fv = u - bu * BU, v - bv * BV
+        inside = BS / 2 < fu < BU - BS / 2 and BS / 2 < fv < BV - BS / 2
+        return i_, j_, bu, bv, inside, cx, cz, th
+
+    def block_centre(i_, j_, bu, bv):
+        cx, cz = X0 + (i_ + .5) * SBS, Z0 + (j_ + .5) * SBS
+        th = -.506 if NY else street(cx + (400 if KEY == 'london' else 0), cz + (300 if KEY == 'lisboa' else 0))
+        u, v = (bu + .5) * BU, (bv + .5) * BV
+        c_, s_ = math.cos(th), math.sin(th)
+        return cx + u * c_ + v * s_, cz - u * s_ + v * c_, th
+
+    _bp_cache = {}
+
+    def block_is_park(i_, j_, bu, bv):
+        k = (i_, j_, bu, bv)
+        if k not in _bp_cache:
+            x, z, _ = block_centre(i_, j_, bu, bv)
+            _bp_cache[k] = (bhash(i_, j_, bu, bv) < BPARK and landS(x, z) > SBK + BV * .5 and inTown(x, z)
+                            and rdist(x, z) < 2600 and not (NY and PARKS[0](x, z)))
+        return _bp_cache[k]
+
+    def block_park(x, z):
+        i_, j_, bu, bv, inside, *_ = block_at(x, z)
+        return inside and block_is_park(i_, j_, bu, bv)
+
+    _inPark0 = inPark
+
+    def inPark(x, z):
+        return _inPark0(x, z) or block_park(x, z)
     LANDC = np.array(hexcol(STY['land'])); QUAY = np.array(hexcol(STY.get('quay', '#b8ad96')))
     PARKC, BED, ROCK, PLAZAC = (np.array(hexcol(c)) for c in ('#5f7d45', '#2f4f52', '#7a7464', '#cfc4ac'))
     MEADOWC, STREETC = np.array(hexcol('#86a45a')), np.array(hexcol('#6f6a61'))
@@ -812,22 +884,60 @@ def bake(html):
     def osm_here(x, z):
         return OSMB is not None and rdist(x, z) < OSM_R
 
-    CAND = []
-    gx = X0
-    while gx < X0 + TW:
-        gz = Z0
-        while gz < Z0 + TH:
-            x = gx + (rnd() - .5) * GRID * .35
-            z = gz + (rnd() - .5) * GRID * .35
-            rd = rdist(x, z)
-            k = rnd()
-            gz += GRID
-            if rd > 2800 or landS(x, z) < SETBACK or inPark(x, z) or inPlaza(x, z) or k > DENS or not inTown(x, z): continue
-            g4 = GRID * .4
-            if meshH(x, z) < 1.5 or meshH(x + g4, z) < 1.5 or meshH(x - g4, z) < 1.5 or meshH(x, z + g4) < 1.5 or meshH(x, z - g4) < 1.5: continue
-            CAND.append((rd + rnd() * 120, x, z))
-        gx += GRID
-    CAND.sort(key=lambda a: a[0])
+    # lots round each block: two long rows facing the long streets and two short rows closing the ends, leaving a
+    # courtyard. Each lot is checked against the water (with the quay set-back), the landmarks and the open ground.
+    def lot_ok(x, z, ry, w, d):
+        c_, s_ = math.cos(ry), math.sin(ry)
+        for a_, b_ in ((0, 0), (.5, .5), (.5, -.5), (-.5, .5), (-.5, -.5)):
+            px = x + a_ * w * c_ + b_ * d * s_; pz = z - a_ * w * s_ + b_ * d * c_
+            if landS(px, pz) < SBK or meshH(px, pz) < 1.5: return False
+        return not (inPlaza(x, z) or _inPark0(x, z)) and inTown(x, z)
+
+    LOTS, BLOCKS = [], {}
+    hu, hv = (BU - BS) / 2, (BV - BS) / 2
+    dep = min(BDEP, hv)
+    for i_ in range(int(TW // SBS) + 1):
+        for j_ in range(int(TH // SBS) + 1):
+            cx0, cz0 = X0 + (i_ + .5) * SBS, Z0 + (j_ + .5) * SBS
+            if rdist(cx0, cz0) > 2800 + SBS: continue
+            nbu = int(SBS * .75 / BU) + 2; nbv = int(SBS * .75 / BV) + 2
+            for bu in range(-nbu, nbu):
+                for bv in range(-nbv, nbv):
+                    x, z, th = block_centre(i_, j_, bu, bv)
+                    if sb_frame(x, z)[:2] != (i_, j_): continue        # each block belongs to one superblock
+                    rd = rdist(x, z)
+                    if rd > 2800 or not inTown(x, z) or landS(x, z) < 0: continue
+                    if block_is_park(i_, j_, bu, bv): continue
+                    c_, s_ = math.cos(th), math.sin(th)
+                    W_ = lambda u, v: (x + u * c_ + v * s_, z - u * s_ + v * c_)
+                    key = (i_, j_, bu, bv)
+                    lots = []
+                    # the long rows (along u), facing the streets at v = +-hv
+                    for side in (-1, 1):
+                        u = -hu
+                        while u < hu - 4:
+                            L = BSEG[0] + bhash(i_, j_, bu, bv, u * side) * (BSEG[1] - BSEG[0])
+                            L = min(L, hu - u)
+                            if hu - u - L < BSEG[0] * .6: L = hu - u
+                            lx, lz = W_(u + L / 2, side * (hv - dep / 2))
+                            lots.append((lx, lz, th, L - .6, dep - .4))
+                            u += L
+                    # the short rows (along v) closing the ends, between the long rows
+                    span = 2 * hv - 2 * dep
+                    if span > 6:
+                        for side in (-1, 1):
+                            v = -hv + dep
+                            while v < hv - dep - 3:
+                                L = min(BSEG[0] + bhash(i_, j_, bu, bv, v * side + 7) * (BSEG[1] - BSEG[0]), hv - dep - v)
+                                lx, lz = W_(side * (hu - dep / 2), v + L / 2)
+                                lots.append((lx, lz, th, dep - .4, L - .6))
+                                v += L
+                    good = [lt for lt in lots if lot_ok(*lt)]
+                    if not good: continue
+                    BLOCKS[key] = (rd, x, z, th, 2 * hu, 2 * hv, len(good) == len(lots))
+                    for lt in good:
+                        LOTS.append((rdist(lt[0], lt[1]) + rnd() * 60, key) + lt)
+    LOTS.sort(key=lambda a: a[0])
 
     def pBlock(x, y0, z, ry, w, h, d, col, fac):
         add('fbox', col, x, y0, z, w, h, d, ry, fac)
@@ -872,36 +982,36 @@ def bake(html):
     def hpick(x, z, a, b_, k=.5):
         return a if hsh(x, z) < k else b_
 
-    def put(x, z, g):
-        """REAL.STYLE[key].put, city by city (same random calls, Godot facades)."""
+    def put(x, z, g, LRY, LW, LD):
+        """One house on its lot: the city's style (REAL.STYLE[key].put) on the block grid's frontage and depth."""
         r = rnd
         if KEY == 'paris':
-            ry = street(x, z) + (r() - .5) * .08
-            if extra('haussmann', 40, .03, x, z, ry, 25): return
-            w, h, d = 19 + r() * 6, 17 + r() * 7, 17 + r() * 6
+            ry = LRY
+            if extra('haussmann', 40, .015, x, z, ry, 25): return
+            w, h, d = LW, 17 + r() * 7, LD
             pHaus(x, g, z, ry, w, h, d, pick(r, ['#e8dcc4', '#efe4cc', '#ddd0b6', '#e4d8bc']), B(hp(x, z, ['par_haussmann', 'par_haussmann', 'par_plaster', 'par_brick', 'par_grey', 'par_nouveau']), 'zinc'))
         elif KEY == 'london':
-            ry = street(x + 400, z) + (r() - .5) * .06
+            ry = LRY
             if r() < .72:
-                w, h, d = 22 + r() * 10, 10 + r() * 5, 10 + r() * 3
+                w, h, d = LW, 10 + r() * 5, LD
                 c_ = pick(r, ['#8a4a3a', '#7a4232', '#94523e', '#a0604a', '#9a5a44'])
                 pBlock(x, g, z, ry, w, h, d, c_, B(hp(x, z, ['lon_stock', 'lon_redbrick', 'lon_stucco', 'lon_terrace', 'lon_stock']), 'slate'))
                 add('pyr', pick(r, ['#4a4a50', '#5a5048']), x, g + h + 1.1, z, w, 2.2, d, ry)
             else:
-                w, h, d = 16 + r() * 10, 18 + r() * 16, 14 + r() * 8
+                w, h, d = LW, 18 + r() * 16, LD
                 pBlock(x, g, z, ry, w, h, d, pick(r, ['#c8c0b0', '#b8b0a0', '#d4ccb8']), B(hp(x, z, ['lon_portland', 'lon_office', 'lon_redbrick'])))
         elif KEY == 'venice':
-            ry = r() * math.pi; w = 9 + r() * 6; h = 8 + r() * 9
-            d = w * (.8 + r() * .4)
+            ry = LRY; w = LW; h = 8 + r() * 9
+            d = LD
             pBlock(x, g, z, ry, w, h, d, pick(r, ['#d9a070', '#c9705a', '#e8c890', '#e0b0a0', '#f0e0c8', '#b86a50']),
                    B(['ven_plaster_ochre', 'ven_plaster_rose', 'ven_balcony', 'ven_brick', 'ven_gothic', 'ven_renaissance'][int(r() * 6)], 'coppi')); r()
-            add('pyr', '#b05a3a', x, g + h + .8, z, w, 1.6, w, ry)
+            add('pyr', '#b05a3a', x, g + h + .8, z, w, 1.6, d, ry)
         elif KEY == 'lisboa':
-            ry0 = street(x, z + 300)
-            if extra('lisbon_house', 70, .07, x, z, ry0, 16): return
+            ry0 = LRY
+            if extra('lisbon_house', 70, .04, x, z, ry0, 16): return
             fac = B('lis_azulejo' if r() < .45 else 'lis_pombaline', 'terracotta')
-            ry = ry0 + (r() - .5) * .3
-            pHouse(x, g, z, ry, pick(r, ['#f3efe4', '#f2d68a', '#e8b0a0', '#a8c8d8', '#f0e2c4']), '#a8553a', 10 + r() * 4, 9 + r() * 3, 8 + r() * 6, fac)
+            ry = ry0
+            pHouse(x, g, z, ry, pick(r, ['#f3efe4', '#f2d68a', '#e8b0a0', '#a8c8d8', '#f0e2c4']), '#a8553a', LW, LD, 8 + r() * 6, fac)
         elif KEY in ('salvador', 'manaus', 'petropolis', 'ouropreto', 'palmira'):
             cfg = {'salvador': (6, .012, .3, ['#f2c84a', '#5a9ad8', '#e8786a', '#7ac07a', '#f2f0e8', '#e8a050', '#c87ab0'], '#a8553a', (9, 4, 9, 3, 7, 6)),
                    'manaus': (4, .015, .2, ['#f2eee4', '#f2e0b0', '#e8c8a0', '#d8e0c8', '#f0d0b8'], '#a8553a', (9, 5, 9, 3, 6, 6)),
@@ -909,36 +1019,36 @@ def bake(html):
                    'ouropreto': (9, .03, .5, ['#f4f2ea', '#f4f2ea', '#f2eee4', '#e8d8a8', '#d8e4f0'], '#a8553a', (8, 4, 8, 3, 6, 4)),
                    'palmira': (2, .02, .4, ['#f3efe4', '#f2e0b0', '#e8c8a0', '#d8e4c8'], '#a8553a', (9, 4, 9, 3, 6, 5))}[KEY]
             cap, prob, jit, walls, roofc, (w0, wr, d0, dr, h0, hr) = cfg
-            ry0 = street(x, z)
+            ry0 = LRY
             if extra('church', cap, prob, x, z, ry0, 28): return
             if KEY == 'petropolis':
                 fac = B(hpick(x, z, 'petropolis', 'colonial', .6), 'slate' if r() < .6 else 'terracotta')
             else:
                 fac = B({'salvador': hpick(x, z, 'salvador_pastel', 'colonial', .55), 'manaus': hpick(x, z, 'manaus', 'colonial', .6),
                          'ouropreto': 'colonial', 'palmira': hpick(x, z, 'palmira', 'colonial', .6)}[KEY], 'terracotta')
-            ry = ry0 + (r() - .5) * jit
-            pHouse(x, g, z, ry, pick(r, walls), roofc, w0 + r() * wr, d0 + r() * dr, h0 + r() * hr, fac)
+            ry = ry0
+            pHouse(x, g, z, ry, pick(r, walls), roofc, LW, LD, h0 + r() * hr, fac)
         elif KEY == 'cairo':
-            ry0 = street(x, z)
-            if extra('mosque', 24, .02, x, z, ry0, 38): return
-            if extra('cairo_house', 80, .07, x, z, ry0, 15): return
-            ry = ry0 + (r() - .5) * .2; h = 8 + r() * 14; w = 11 + r() * 7
+            ry0 = LRY
+            if extra('mosque', 24, .01, x, z, ry0, 38): return
+            if extra('cairo_house', 80, .04, x, z, ry0, 15): return
+            ry = ry0; h = 8 + r() * 14; w = LW
             c_ = pick(r, ['#d8c8a0', '#c8b088', '#e0d4b4', '#b8a080', '#e8dcc0'])
-            d = w * (.8 + r() * .4)
+            d = LD
             pBlock(x, g, z, ry, w, h, d, c_, B(hpick(x, z, 'cai_belle', 'cai_mashrabiya', .6), 'flat_plaster'))
             if r() < .035:   # a minaret on the roof
                 add('cyl', '#e8dcc0', x, g + h, z, 1.5, 16, 1.5); add('cyl', '#e8dcc0', x, g + h + 12, z, 2.1, 1, 2.1)
                 add('cone', '#c8b088', x, g + h + 16, z, 1.6, 4, 1.6)
         elif KEY == 'saopaulo':
             a, c_ = P(-23.5456, -46.6346); dc = math.hypot(x - a, z - c_)
-            ry = street(x, z) + (r() - .5) * .06
+            ry = LRY
             if dc < 1500 and r() < 1 - dc / 1700:
-                h = 18 + r() ** 1.6 * 42 * (1 - dc / 1800); w = 14 + r() * 10
-                d = w * (.8 + r() * .4)
+                h = 18 + r() ** 1.6 * 42 * (1 - dc / 1800); w = LW
+                d = LD
                 pBlock(x, g, z, ry, w, h, d, pick(r, ['#d8cbb0', '#c9bfae', '#e0d4bc', '#b5a892']), B('sp_commercial'))
             elif not extra('church', 4, .01, x, z, ry, 28):
                 pHouse(x, g, z, ry, pick(r, ['#f2eee4', '#e8d0b0', '#d8b8a0', '#c8d0c0', '#f0e0c0']), '#a8553a',
-                       10 + r() * 4, 10 + r() * 3, 7 + r() * 5, B(hpick(x, z, 'rio_eclectic', 'colonial', .55), 'terracotta'))
+                       LW, LD, 7 + r() * 5, B(hpick(x, z, 'rio_eclectic', 'colonial', .55), 'terracotta'))
 
     def far_fac(x, z):
         if KEY == 'paris': return B(hp(x, z, ['par_haussmann', 'par_plaster', 'par_grey', 'par_brick']), 'zinc')
@@ -955,12 +1065,13 @@ def bake(html):
                   'ouropreto': 'colonial', 'palmira': 'palmira'}[KEY], 'slate' if KEY == 'petropolis' else 'terracotta')
 
     OBS = []
-    MAXB = 3400
+    MAXB = 5200
     nb = 0
     ci = 0
     LA0 = LAT0
-    while ci < len(CAND):
-        rd, x, z = CAND[ci]
+    used = set()
+    while ci < len(LOTS):
+        rd, key, x, z, ry, w, d = LOTS[ci]
         if nb >= MAXB: break
         ci += 1
         if rd < 90 and nearRoute(x, z, 42): continue
@@ -968,72 +1079,71 @@ def bake(html):
         if osm_here(x, z): continue
         if any(math.hypot(a - x, c_ - z) < r for a, c_, r in LMXZ): continue
         if any(abs(a - x) < r and abs(c_ - z) < r for a, c_, r in EX): continue
+        used.add(key)
         g = lift(x, z)
-        s0 = landS(x, z)
-        if PORT and s0 < SETBACK + 38 and not DRY:
-            gx_ = landS(x + 6, z) - landS(x - 6, z); gz_ = landS(x, z + 6) - landS(x, z - 6)
-            ry = math.atan2(-gx_, -gz_)
-            w = 34 + rnd() * 26; h = 8 + rnd() * 7; d = 16 + rnd() * 8
+        if PORT and not DRY and min(landS(x + w * .5, z), landS(x - w * .5, z), landS(x, z + d * .5), landS(x, z - d * .5)) < SBK + 30:
+            h = 8 + rnd() * 7
             col = pick(rnd, ['#6a3a2e', '#7a4a3a', '#5a4a40', '#8a5a44'])
             add('fbox', col, x, g, z, w, h, d, ry, FAC('warehouse'))
             add('fbox', col, x, g + h, z, w + .5, .8, d + .5, ry, FAC('warehouse'))
             nb += 1
             continue
         if not NY:
-            put(x, z, g)
+            put(x, z, g, ry, w, d)
             nb += 1
             continue
-        ry = -.506
         if inManhattan(x, z):
             la = LA0 - z / KZ
             tall = la < 40.715 or (40.745 < la < 40.765)
             h = 40 + rnd() ** 1.4 * 170 if tall else 18 + rnd() * 30
-            w = 16 + rnd() * 14
             col = pick(rnd, ['#c9bfae', '#b5a892', '#d8cbb0', '#9a8e7e', '#c4a890'])
             q = hsh(x, z)
             if h > 70 and rnd() < .55:
-                pDeco(x, g, z, ry, w, h, col, FAC('ny_deco' if q < .4 else ('ny_deco_dark' if q < .75 else 'ny_gothic')))
+                pDeco(x, g, z, ry, min(w, d), h, col, FAC('ny_deco' if q < .4 else ('ny_deco_dark' if q < .75 else 'ny_gothic')))
             else:
-                d = w * (.8 + rnd() * .4); rnd()
+                rnd()
                 if h > 70: f = 'ny_deco' if q < .3 else ('ny_deco_dark' if q < .55 else ('ny_gothic' if q < .8 else 'ny_limestone'))
                 elif h > 36: f = ('ny_brick', 'ny_castiron', 'ny_limestone', 'ny_yellowbrick')[int(q * 4)]
                 else: f = ('ny_brick', 'ny_castiron', 'ny_brownstone', 'ny_tenement', 'ny_tenement', 'ny_yellowbrick')[int(q * 6)]
                 pBlock(x, g, z, ry, w, h, d, col, FAC(f))
         else:
             wall = pick(rnd, ['#8a4a3a', '#94523e', '#7a4a3a'])
-            w = 9 + rnd() * 5; h = 8 + rnd() * 5
-            pHouse(x, g, z, ry, wall, '#4a4a50', w, 12, h, FAC(hp(x, z, ['ny_brownstone', 'ny_brownstone', 'ny_brick', 'ny_tenement']), 'slate'))
+            h = 8 + rnd() * 5
+            pHouse(x, g, z, ry, wall, '#4a4a50', w, d, h, FAC(hp(x, z, ['ny_brownstone', 'ny_brownstone', 'ny_brick', 'ny_tenement']), 'slate'))
         nb += 1
 
-    # beyond the detailed streets, the cheap carpet of blocks out to the horizon
+    # beyond the detailed streets: one low block per city block (the streets still show between them)
     MAXF = 16000
     nf = 0
     FARC = ['#8a5040', '#a89a86', '#9a8e7e', '#c9bfae']
-    while ci < len(CAND) and nf < MAXF:
-        rd, x, z = CAND[ci]
-        ci += 1
+    F = STY['far']
+    fars = sorted((v + (k,) for k, v in BLOCKS.items() if k not in used), key=lambda a: a[0])
+    for rd, x, z, th, bw, bd, whole, key in fars:
+        if nf >= MAXF: break
         if rd < 90 and nearRoute(x, z, 42): continue
-        if nearStart(x, z): continue
-        if osm_here(x, z): continue
-        if any(math.hypot(a - x, c_ - z) < r for a, c_, r in LMXZ): continue
-        if any(abs(a - x) < r and abs(c_ - z) < r for a, c_, r in EX): continue
-        if not NY:
-            F = STY['far']
-            h = F[0] + rnd() * (F[1] - F[0])
-            w = GRID * (.55 + rnd() * .3)
-            ry = street(x, z) + (rnd() - .5) * .3
-            d = w * (.8 + rnd() * .4)
-            col = [min(1, max(0, v + (rnd() - .5) * .08)) for v in hexcol(pick(rnd, F[2]))]
-            add('far', col, x, terrainH(x, z) - 1, z, w, h, d, ry, far_fac(x, z))
+        if nearStart(x, z) or osm_here(x, z): continue
+        if any(math.hypot(a - x, c_ - z) < r + max(bw, bd) * .5 for a, c_, r in LMXZ): continue
+        if whole:
+            # the block's ring of houses in four long boxes round an open courtyard
+            c_, s_ = math.cos(th), math.sin(th)
+            W_ = lambda u, v: (x + u * c_ + v * s_, z - u * s_ + v * c_)
+            boxes = [(*W_(0, sd * (bd / 2 - dep / 2)), th, bw, dep) for sd in (-1, 1)]
+            if bd - 2 * dep > 6:
+                boxes += [(*W_(sd * (bw / 2 - dep / 2), 0), th, dep, bd - 2 * dep) for sd in (-1, 1)]
+        else:
+            boxes = [lt[2:] for lt in LOTS if lt[1] == key]
+        for bx, bz, bry, w, d in boxes:
+            if NY:
+                man = inManhattan(bx, bz)
+                h = 25 + rnd() ** 1.5 * 140 if man else 10 + rnd() * 16
+                col = [min(1, max(0, v * (1 + (rnd() - .5) * .16))) for v in hexcol(pick(rnd, FARC))]
+                fac = FAC(hp(bx, bz, ['ny_brick', 'ny_castiron', 'ny_limestone', 'ny_yellowbrick', 'ny_tenement'])) if man else FAC(hp(bx, bz, ['ny_brownstone', 'ny_tenement', 'ny_brick']))
+            else:
+                h = F[0] + rnd() * (F[1] - F[0])
+                col = [min(1, max(0, v + (rnd() - .5) * .08)) for v in hexcol(pick(rnd, F[2]))]
+                fac = far_fac(bx, bz)
+            add('far', col, bx, terrainH(bx, bz) - 1, bz, w, h, d, bry, fac)
             nf += 1
-            continue
-        man = inManhattan(x, z)
-        h = 25 + rnd() ** 1.5 * 140 if man else 10 + rnd() * 16
-        w = GRID * (.55 + rnd() * .3)
-        d = w * (.8 + rnd() * .4)
-        col = [min(1, max(0, v * (1 + (rnd() - .5) * .16))) for v in hexcol(pick(rnd, FARC))]
-        add('far', col, x, terrainH(x, z) - 1, z, w, h, d, -.506, FAC(hp(x, z, ['ny_brick', 'ny_castiron', 'ny_limestone', 'ny_yellowbrick', 'ny_tenement'])) if man else FAC(hp(x, z, ['ny_brownstone', 'ny_tenement', 'ny_brick'])))
-        nf += 1
 
     # finger piers: regular rows square to the bulkhead, a deck, a long shed under a pitched roof and a
     # headhouse on the street end (the 1920s waterfront in the aerial photos)
@@ -1228,6 +1338,19 @@ def bake(html):
             continue
         sz_ = (1.8 if wz == 'forest' else 1.2) + rnd() * .9
         add('tree', pick(rnd, TREEC), x, terrainH(x, z), z, sz_, 0, 0)
+    # plane trees along the embankments: one row on the quay road, in town, every ~13 m
+    if KEY != 'venice' and not DRY:
+        gx = X0
+        while gx < X0 + TW:
+            gz = Z0
+            while gz < Z0 + TH:
+                x, z = gx, gz
+                gz += 13
+                s_ = landS(x, z)
+                if not (SBK - 11 < s_ < SBK - 6) or not inTown(x, z) or rdist(x, z) > 2400 or meshH(x, z) < 1: continue
+                if nearStart(x, z) or any(math.hypot(a - x, c_ - z) < r for a, c_, r in LMXZ): continue
+                add('tree', STY.get('tree', '#4f7a35'), x, terrainH(x, z), z, .8 + rnd() * .3, 0, 0)
+            gx += 13
     # the small parks keep the old scatter; Central Park gets its layout
     gx = X0
     while gx < X0 + TW:
@@ -1424,7 +1547,8 @@ def bake(html):
         'key': KEY, 'RX': RX, 'RZ': RZ, 'terrain_rect': (X0, Z0, TW, TH),
         'sdf': SDF, 'sdf_x0': X0, 'sdf_z0': Z0, 'sdf_res': RES,
         'tcol': np.concatenate([tcol, tpark[..., None]], -1), 'tcol_x0': X0, 'tcol_z0': Z0, 'tcol_dx': MDX, 'tcol_dz': MDZ,
-        'footprints': fp, 'trees': trees_, 'plazas': [rp(p_) for p_ in D.get('plaza', [])], 'parks': [rp(p_) for p_ in D['parks']],
+        'footprints': fp, 'trees': trees_, 'plazas': [rp(p_) for p_ in D.get('plaza', [])], 'parks': [rp(p_) for p_ in D['parks']] + [
+            (*block_centre(*k)[:2], BU - BS, BV - BS, block_centre(*k)[2]) for k, v in _bp_cache.items() if v],
         'fields_mask': fields_mask, 'shadow_dir': (float(sd[0]), float(sd[1])), 'dry': DRY,
         'osm': OSMB,
         'street': GROUND_COL[KEY][0], 'plaza_col': GROUND_COL[KEY][1], 'quay': STY.get('quay', '#b8ad96'),

@@ -157,12 +157,17 @@ func apply_look(key: String) -> void:
 	var storm: bool = L.get("storm", false)
 	var top := Color(sky_c[0])
 	var hor := Color(sky_c[1])
+	if not night and not storm:
+		# a deeper day sky: the creamy horizon leans towards the zenith blue, the haze stays a touch darker
+		top = top.darkened(0.08)
+		hor = hor.lerp(top, 0.42).darkened(0.05)
+		fog_c = fog_c.lerp(top, 0.25).darkened(0.1)
 	# the haze sits between the horizon sky and the city's own haze colour
 	var haze := hor.lerp(fog_c, 0.6)
 	sky_mat.set_shader_parameter("top_col", top)
 	sky_mat.set_shader_parameter("hor_col", hor.lerp(haze, 0.35))
 	sky_mat.set_shader_parameter("ground_col", haze)
-	sky_mat.set_shader_parameter("curve", 0.5 if (night or storm) else 0.35)
+	sky_mat.set_shader_parameter("curve", 0.5 if (night or storm) else 0.25)
 	sky_mat.set_shader_parameter("stars", 1.0 if night else 0.0)
 	sky_mat.set_shader_parameter("sun_col", Color(L.col))
 	sky_mat.set_shader_parameter("sun_size", 0.03 if L.get("moon", false) else 0.025)
@@ -185,11 +190,11 @@ func apply_look(key: String) -> void:
 		env.ambient_light_energy = 0.85
 	else:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = float(L.hemi) * 1.5
-	env.tonemap_exposure = 0.95 if key == "day" else (1.15 if night else 1.0)
+		env.ambient_light_energy = float(L.hemi) * 1.15
+	env.tonemap_exposure = 0.82 if key == "day" else (1.15 if night else 0.9)
 	env.fog_light_color = fog_c.lerp(hor, 0.4)
 	var far := float(info.fog_far)
-	env.fog_depth_begin = far * 0.18
+	env.fog_depth_begin = far * 0.3
 	env.fog_depth_end = far
 	env.fog_sky_affect = 0.15 if night else 0.3
 	# clouds take the look's two cloud colours

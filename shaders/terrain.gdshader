@@ -45,7 +45,8 @@ void fragment() {
 	float dist = length(wp - CAMERA_POSITION_WORLD);
 	float keep = 1.0 - smoothstep(600.0, 2200.0, dist) * 0.6;
 	// the painted map carries its own pattern, so the tiled detail texture only adds grain up close
-	ALBEDO = base * mix(vec3(1.0), det / l, mix(0.55, 0.3, mapw) * keep);
+	// the painted ground runs light; a touch darker so the city, not the pavement, carries the picture
+	ALBEDO = base * mix(vec3(1.0), det / l, mix(0.55, 0.3, mapw) * keep) * 0.72;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;
 }
