@@ -777,6 +777,30 @@ def bake(html):
                     if math.hypot(a - x, c_ - z) < 82: return True
         return False
 
+    # ---- real buildings from OpenStreetMap inside the flight corridor (tools/osm_city.py), when the city has an extract
+    import osm_city
+    from shapely.geometry import Point as SPoint
+    OSM_R = 1000.0
+    OSMD = osm_city.load(KEY, os.path.join(HERE, '..'))
+    OSMB = None
+    if OSMD:
+        fcfg = _fc['cities'][KEY]
+        combos = [(FI[f], RI[r]) for f in fcfg['facades'] if f not in ('ny_deco', 'ny_deco_dark') for r in fcfg['roofs'][:1]]
+        if NY: combos = [(FI[f], RI['flat']) for f in ('ny_brick', 'ny_brick', 'ny_brownstone', 'ny_castiron')]
+        def keep_out(x, z):
+            if nearStart(x, z): return True
+            if any(math.hypot(a - x, c_ - z) < r * .45 for a, c_, r in LMXZ): return True
+            return False
+        OSMB = osm_city.build({
+            'key': KEY, 'osm': OSMD, 'terrainH': terrainH, 'landS': landS,
+            'in_corridor': lambda x, z: rdist(x, z) < OSM_R, 'keep_out': keep_out,
+            'facades': combos, 'tall_facades': [(FI['ny_deco'], RI['flat']), (FI['ny_deco_dark'], RI['flat'])] if NY else None,
+            'walls': STY['far'][2], 'out_dir': os.path.join(OUT, 'osm_raw')})
+        print('osm: %d buildings, %d triangles in %d chunks' % (OSMB['buildings'], OSMB['tris'], len(OSMB['chunks'])))
+
+    def osm_here(x, z):
+        return OSMB is not None and rdist(x, z) < OSM_R
+
     CAND = []
     gx = X0
     while gx < X0 + TW:
@@ -923,6 +947,7 @@ def bake(html):
         ci += 1
         if rd < 90 and nearRoute(x, z, 42): continue
         if nearStart(x, z): continue
+        if osm_here(x, z): continue
         if any(math.hypot(a - x, c_ - z) < r for a, c_, r in LMXZ): continue
         if any(abs(a - x) < r and abs(c_ - z) < r for a, c_, r in EX): continue
         g = lift(x, z)
@@ -971,6 +996,7 @@ def bake(html):
         ci += 1
         if rd < 90 and nearRoute(x, z, 42): continue
         if nearStart(x, z): continue
+        if osm_here(x, z): continue
         if any(math.hypot(a - x, c_ - z) < r for a, c_, r in LMXZ): continue
         if any(abs(a - x) < r and abs(c_ - z) < r for a, c_, r in EX): continue
         if not NY:
@@ -1171,6 +1197,7 @@ def bake(html):
             palm = bool(PALMS) and wz != 'forest' and (s < 260 or wz == 'fields') and u < PALMS * .3
             want = u < .8 if wz == 'forest' else u < .035 if wz == 'fields' else (u < .012 if not wz and not TOWNS else False)
             if not (want or palm) or inPark(x, z) or inPlaza(x, z): continue
+            if OSMB and OSMB['covered'] is not None and osm_here(x, z) and OSMB['covered'].contains(SPoint(x, z)): continue
             TC.append((rd + rnd() * 150, x, z, palm, wz))
         gx += 15
     TC.sort(key=lambda a: a[0])
@@ -1381,6 +1408,7 @@ def bake(html):
         'tcol': np.concatenate([tcol, tpark[..., None]], -1), 'tcol_x0': X0, 'tcol_z0': Z0, 'tcol_dx': MDX, 'tcol_dz': MDZ,
         'footprints': fp, 'trees': trees_, 'plazas': [rp(p_) for p_ in D.get('plaza', [])], 'parks': [rp(p_) for p_ in D['parks']],
         'fields_mask': fields_mask, 'shadow_dir': (float(sd[0]), float(sd[1])), 'dry': DRY,
+        'osm': OSMB,
         'street': GROUND_COL[KEY][0], 'plaza_col': GROUND_COL[KEY][1], 'quay': STY.get('quay', '#b8ad96'),
         'out_png': os.path.join(OUT, '..', 'assets', 'ground', KEY + '.png')})
     meta = json.load(open(os.path.join(OUT, 'game.json')))['cities'][KEY]
@@ -1409,6 +1437,8 @@ def bake(html):
         'prims': layout,
         'ground': GROUND,
     }
+    if OSMB:
+        level['osm'] = {'chunks': OSMB['chunks'], 'water': OSMB['water'], 'credit': '© OpenStreetMap contributors'}
     if D.get('meet'):
         level['meet'] = MEET
     with open(os.path.join(OUT, KEY + '_level.json'), 'w') as f:

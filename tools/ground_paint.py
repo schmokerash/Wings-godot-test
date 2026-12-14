@@ -78,21 +78,64 @@ def paint(ctx):
         c_.move_to(x - ax - bx, z - az - bz); c_.line_to(x + ax - bx, z + az - bz)
         c_.line_to(x + ax + bx, z + az + bz); c_.line_to(x - ax + bx, z - az + bz); c_.close_path()
 
+    def ring_path(c_, r):
+        c_.move_to(*r[0])
+        for p in r[1:]: c_.line_to(*p)
+        c_.close_path()
+
+    osm = ctx.get('osm')
     bs, bc = surface()
     for x, y, z, w, h, d, ry in ctx['footprints']:
         if mx0 - 60 < x < mx1 + 60 and mz0 - 60 < z < mz1 + 60:
             quad(bc, x, z, w, d, ry)
     bc.fill()
+    if osm:
+        bc.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+        for ring, holes, h in osm['footprints']:
+            ring_path(bc, ring)
+            for hh in holes: ring_path(bc, hh)
+            bc.fill()
     B = to_np(bs)
     ps, pc = surface()
     for x, z, w, l, rot in ctx['plazas']:
         quad(pc, x, z, w, l, rot)
     pc.fill()
-    PLZ = to_np(ps)
     ks, kc = surface()
     for x, z, w, l, rot in ctx['parks']:
         quad(kc, x, z, w, l, rot)
     kc.fill()
+    # OpenStreetMap: squares, parks and gardens, streets and lanes, canals and docks
+    RD = WT = None
+    if osm:
+        pc.set_fill_rule(cairo.FILL_RULE_EVEN_ODD); kc.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+        for a in osm['areas']:
+            c_ = pc if a['k'] in ('square', 'pier', 'pedestrian') else kc if a['k'] in (
+                'park', 'garden', 'grass', 'cemetery', 'meadow', 'playground', 'pitch', 'allotments', 'village_green') else None
+            if c_ is None: continue
+            ring_path(c_, a['p'])
+            for hh in a.get('holes', []): ring_path(c_, hh)
+            c_.fill()
+        rs, rc = surface()
+        rc.set_line_cap(cairo.LINE_CAP_ROUND); rc.set_line_join(cairo.LINE_JOIN_ROUND)
+        WIDTH = {'motorway': 18, 'trunk': 16, 'primary': 14, 'secondary': 12, 'tertiary': 10, 'residential': 8,
+                 'unclassified': 7, 'living_street': 6, 'service': 5, 'pedestrian': 6, 'footway': 3, 'path': 2.5,
+                 'steps': 3, 'cycleway': 3, 'track': 4, 'pier': 6}
+        for r in osm['roads']:
+            w = r.get('w') or WIDTH.get(r['k'], 0)
+            if not w or len(r['l']) < 2: continue
+            rc.set_line_width(w)
+            rc.move_to(*r['l'][0])
+            for p in r['l'][1:]: rc.line_to(*p)
+            rc.stroke()
+        RD = to_np(rs)
+        ws, wc = surface()
+        wc.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+        for ring in osm['water_polys']:
+            if len(ring) >= 3:
+                ring_path(wc, ring)
+        wc.fill()
+        WT = to_np(ws)
+    PLZ = to_np(ps)
     PRK = to_np(ks)
     ts, tcx = surface()
     for x, z, r in ctx['trees']:
@@ -107,11 +150,22 @@ def paint(ctx):
 
     # ---- streets: paving between the buildings, varied plot by plot, with a darker gutter grain
     street = _hex(ctx['street'])
+    quay_c = _hex(ctx['quay'])
     plot = _hash(np.floor(X / 9.0), np.floor(Z / 9.0))[..., None]
     pave = street * (0.9 + 0.16 * plot) * (0.95 + 0.1 * _noise(X, Z, 6.0, 1.7)[..., None])
     uw = np.clip(ndimage.gaussian_filter(urban.astype(np.float32), px(3)), 0, 1)[..., None]
     col = col * (1 - uw * .85) + pave * uw * .85
     tex = tex * (1 - uw[..., 0])
+
+    # ---- OSM streets: darker setts along the real street lines; canals: a stone fondamenta round the water
+    if RD is not None:
+        rw = np.clip(ndimage.gaussian_filter(RD, px(.8)), 0, 1)[..., None] * land[..., None]
+        col = col * (1 - rw * .6) + pave * .82 * rw * .6
+    if WT is not None and WT.any():
+        edge_w = np.clip(ndimage.maximum_filter(WT, size=max(3, int(px(5)))) - WT, 0, 1)
+        ew = ndimage.gaussian_filter(edge_w, px(.6))[..., None]
+        col = col * (1 - ew) + quay_c * (0.97 + 0.06 * plot) * ew
+        col = col * (1 - WT[..., None]) + _hex('#3c5a5c') * WT[..., None]
 
     # ---- squares: large pale slabs in a grid turned to the square, a darker border
     slab = _hex(ctx['plaza_col'])

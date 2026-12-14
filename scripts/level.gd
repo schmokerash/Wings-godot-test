@@ -362,6 +362,32 @@ func _build_terrain() -> void:
 			add_child(mi)
 
 
+## Real buildings from OpenStreetMap (data/osm/<city>_<n>.res, ~500 m chunks) and the canals the coarse
+## coastline misses. Chunks beyond the haze are not drawn.
+func _build_osm(omat: ShaderMaterial) -> void:
+	if not info.has("osm"):
+		return
+	for c in info.osm.chunks:
+		var path := "res://data/osm/%s.res" % String(c.file).get_basename()
+		if not ResourceLoader.exists(path):
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = load(path)
+		mi.material_override = omat
+		mi.visibility_range_end = 3200.0
+		mi.visibility_range_end_margin = 300.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		add_child(mi)
+	if info.osm.get("water"):
+		var wpath := "res://data/osm/%s_water.res" % info.city
+		if ResourceLoader.exists(wpath):
+			var w := MeshInstance3D.new()
+			w.mesh = load(wpath)
+			w.material_override = water_mat
+			w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(w)
+
+
 ## Manaus: the golden-brown Solimões runs beside the black Rio Negro, a soft wavering seam laid over the water.
 func _build_meet() -> void:
 	if not info.has("meet"):
@@ -475,8 +501,12 @@ func _build_prims() -> void:
 	bmat.set_shader_parameter("fac_info", finfo)
 	bmat.set_shader_parameter("roof_tile", rtile)
 	var fmat := bmat.duplicate() as ShaderMaterial
+	# real OSM buildings share the textures and uniforms, with a vertex stage that reads mesh attributes
+	var omat := bmat.duplicate() as ShaderMaterial
+	omat.shader = load("res://shaders/building_mesh.gdshader")
 	fmat.set_shader_parameter("far_fade", 1.0)
-	building_mats = [bmat, fmat]
+	building_mats = [bmat, fmat, omat]
+	_build_osm(omat)
 	var pmat := ShaderMaterial.new()
 	pmat.shader = load("res://shaders/prim.gdshader")
 

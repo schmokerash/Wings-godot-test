@@ -1,7 +1,8 @@
 name: Fetch OpenStreetMap data
 
-# Run by hand (Actions tab > Fetch OpenStreetMap data > Run workflow). Downloads each city's flight corridor
-# from Overpass, compacts it (tools/osm_fetch.py) and commits osm/<city>.json.gz for the baker.
+# Run by hand (Actions tab > Fetch OpenStreetMap data > Run workflow). For each city: download the Geofabrik
+# extract of its region, cut the flight corridor out with osmium, export it as GeoJSON, compact it
+# (tools/osm_fetch.py) and commit osm/<city>.json.gz for the baker. (c) OpenStreetMap contributors, ODbL.
 on:
   workflow_dispatch:
     inputs:
@@ -24,13 +25,31 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Download and compact
+      - name: Install osmium
+        run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+
+      - name: Download, cut and compact
         run: |
           CITIES="${{ github.event.inputs.cities }}"
           if [ "$CITIES" = "all" ]; then
             CITIES="venice newyork paris london lisboa salvador manaus cairo saopaulo petropolis ouropreto palmira"
           fi
-          python3 tools/osm_fetch.py $CITIES
+          mkdir -p /tmp/osm
+          for c in $CITIES; do
+            region=$(python3 tools/osm_fetch.py region $c)
+            pbf="/tmp/osm/$(echo $region | tr / _).osm.pbf"
+            if [ ! -f "$pbf" ]; then
+              echo "== downloading $region"
+              curl -sSfL --retry 5 --retry-delay 20 -o "$pbf" "https://download.geofabrik.de/$region-latest.osm.pbf"
+              ls -la "$pbf"
+            fi
+            box=$(python3 tools/osm_fetch.py bbox $c)
+            echo "== $c: $box"
+            osmium extract -b "$box" --strategy=smart -o /tmp/osm/$c.osm.pbf --overwrite "$pbf"
+            osmium export /tmp/osm/$c.osm.pbf -f geojsonseq -o /tmp/osm/$c.geojsonseq --overwrite \
+              --geometry-types=linestring,polygon -a id
+            python3 tools/osm_fetch.py compact $c /tmp/osm/$c.geojsonseq
+          done
 
       - name: Commit the data
         run: |
