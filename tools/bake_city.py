@@ -154,6 +154,9 @@ def bake(html):
         core = SDF > OPEN_R
         d_core = ndimage.distance_transform_edt(~core) * RES
         SDF = np.where(core, SDF, OPEN_R - d_core).astype(np.float32)
+    import osm_city
+    OSMD = osm_city.load(KEY, os.path.join(HERE, '..'))
+    if OSMD: SDF = osm_city.refine_sdf(SDF, X0, Z0, RES, OSMD)
     SDF_SMOOTH = ndimage.gaussian_filter(SDF, 3.0)                  # for shore normals that line piers up
 
     def landS(x, z):
@@ -781,7 +784,6 @@ def bake(html):
     import osm_city
     from shapely.geometry import Point as SPoint
     OSM_R = 1000.0
-    OSMD = osm_city.load(KEY, os.path.join(HERE, '..'))
     OSMB = None
     if OSMD:
         fcfg = _fc['cities'][KEY]
@@ -1438,7 +1440,8 @@ def bake(html):
         'ground': GROUND,
     }
     if OSMB:
-        level['osm'] = {'chunks': OSMB['chunks'], 'water': OSMB['water'], 'credit': '© OpenStreetMap contributors'}
+        level['osm'] = {'chunks': OSMB['chunks'], 'water': OSMB['water'], 'land': OSMB['land'], 'street': GROUND_COL[KEY][0],
+                        'credit': '© OpenStreetMap contributors'}
     if D.get('meet'):
         level['meet'] = MEET
     with open(os.path.join(OUT, KEY + '_level.json'), 'w') as f:

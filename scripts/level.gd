@@ -31,6 +31,7 @@ var _model_cache := {}
 var sky_mat: ShaderMaterial
 var water_mat: ShaderMaterial
 var building_mats: Array[ShaderMaterial] = []
+var terrain_mat: ShaderMaterial
 var clouds: Array[Sprite3D] = []
 var look: Dictionary = {}
 var _anchors: Array = []
@@ -315,6 +316,7 @@ func _build_terrain() -> void:
 			col[k] = Color(bytes[o] / 255.0, bytes[o + 1] / 255.0, bytes[o + 2] / 255.0, bytes[o + 3] / 255.0)
 
 	var mat := ShaderMaterial.new()
+	terrain_mat = mat
 	mat.shader = load("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("paving", load("res://assets/textures/%s.jpg" % info.get("tbase", "paving")))
 	mat.set_shader_parameter("park", load("res://assets/textures/%s.jpg" % info.get("park_tex", "park")))
@@ -378,6 +380,14 @@ func _build_osm(omat: ShaderMaterial) -> void:
 		mi.visibility_range_end_margin = 300.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		add_child(mi)
+	if info.osm.get("land"):
+		var lpath := "res://data/osm/%s_land.res" % info.city
+		if ResourceLoader.exists(lpath):
+			var ld := MeshInstance3D.new()
+			ld.mesh = load(lpath)
+			ld.material_override = terrain_mat
+			ld.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(ld)
 	if info.osm.get("water"):
 		var wpath := "res://data/osm/%s_water.res" % info.city
 		if ResourceLoader.exists(wpath):

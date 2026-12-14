@@ -64,5 +64,27 @@ func _init() -> void:
 			var wm := ArrayMesh.new()
 			wm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, wa)
 			ResourceSaver.save(wm, OUT + city + "_water.res", ResourceSaver.FLAG_COMPRESS)
+		if info.osm.get("land"):
+			# flat land over the old sea, coloured like the city's streets (the ground map paints the detail)
+			var l: PackedFloat32Array = FileAccess.get_file_as_bytes(RAW + String(info.osm.land)).to_float32_array()
+			var lp := PackedVector3Array()
+			var ln := PackedVector3Array()
+			var lc := PackedColorArray()
+			var lu := PackedVector2Array()
+			var sc := Color(info.osm.street)
+			for i in l.size() / 3:
+				lp.append(Vector3(l[i * 3], l[i * 3 + 1], l[i * 3 + 2]))
+				ln.append(Vector3.UP)
+				lc.append(sc)
+				lu.append(Vector2.ZERO)
+			var la := []
+			la.resize(Mesh.ARRAY_MAX)
+			la[Mesh.ARRAY_VERTEX] = lp
+			la[Mesh.ARRAY_NORMAL] = ln
+			la[Mesh.ARRAY_COLOR] = lc
+			la[Mesh.ARRAY_TEX_UV] = lu
+			var lm := ArrayMesh.new()
+			lm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, la)
+			ResourceSaver.save(lm, OUT + city + "_land.res", ResourceSaver.FLAG_COMPRESS)
 		print("%s: %d chunks, %d vertices" % [city, info.osm.chunks.size(), total])
 	quit()

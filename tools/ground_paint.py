@@ -145,6 +145,14 @@ def paint(ctx):
     TR = to_np(ts)
 
     px = lambda m: m / mpp   # metres -> pixels
+    # where OSM has buildings, streets and squares over the old map's sea, it is land (Venice's islands)
+    if osm:
+        ol = np.maximum(np.maximum(B, PLZ), RD if RD is not None else 0) > .3
+        ol = ndimage.binary_dilation(ol, iterations=max(1, int(px(2.5))))
+        if WT is not None: ol &= WT < .5
+        newl = ol & ~land
+        col[newl] = _hex(ctx['street'])
+        land = land | ol
     built = ndimage.gaussian_filter(B, px(14)) > .02            # the urban fabric: within ~15-20 m of buildings
     urban = built & land & (PRK < .5)
 
@@ -162,7 +170,7 @@ def paint(ctx):
         rw = np.clip(ndimage.gaussian_filter(RD, px(.8)), 0, 1)[..., None] * land[..., None]
         col = col * (1 - rw * .6) + pave * .82 * rw * .6
     if WT is not None and WT.any():
-        edge_w = np.clip(ndimage.maximum_filter(WT, size=max(3, int(px(5)))) - WT, 0, 1)
+        edge_w = np.clip(ndimage.maximum_filter(WT, size=max(3, int(px(5)))) - WT, 0, 1) * land
         ew = ndimage.gaussian_filter(edge_w, px(.6))[..., None]
         col = col * (1 - ew) + quay_c * (0.97 + 0.06 * plot) * ew
         col = col * (1 - WT[..., None]) + _hex('#3c5a5c') * WT[..., None]

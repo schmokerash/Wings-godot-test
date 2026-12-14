@@ -116,8 +116,8 @@ static func _spike(sides: int, r: float, rot: float) -> ArrayMesh:
 		if nrm.dot(Vector3(mid.x, 0.0, mid.z)) < 0.0:
 			nrm = -nrm
 		st.set_normal(nrm)
-		# same order as the gable's faces: the +tangent corner, the apex, then the other corner
-		for p in [p0, apex, p1]:
+		# clockwise as seen from outside (Godot's front faces)
+		for p in [p0, p1, apex]:
 			st.add_vertex(p)
 	return st.commit()
 
@@ -132,7 +132,8 @@ static func _gable() -> ArrayMesh:
 	var a2 := Vector3(-0.5, 0, 0.5)
 	var b2 := Vector3(0.5, 0, 0.5)
 	var c2 := Vector3(0, 1, 0.5)
-	for t in [[a, c, b], [a2, b2, c2], [a, a2, c2], [a, c2, c], [b, c, c2], [b, c2, b2]]:
+	# clockwise as seen from outside (Godot's front faces), so generate_normals() points them outwards
+	for t in [[a, b, c], [a2, c2, b2], [a, c2, a2], [a, c, c2], [b, c2, c], [b, b2, c2]]:
 		for p in t:
 			st.add_vertex(p)
 	st.generate_normals()
