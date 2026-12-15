@@ -64,8 +64,10 @@ def compact(city, path):
 
     def near(r):
         """only features within the corridor (MARGIN of the flight line)"""
-        x, z = r[len(r) // 2]
-        return any(abs(a - x) < MARGIN and abs(b - z) < MARGIN for a, b in zip(rx, rz))
+        # any of a handful of its points: a long river polygon's middle vertex can lie far off at the other end
+        for x, z in r[::max(1, len(r) // 12)] + [r[-1]]:
+            if any(abs(a - x) < MARGIN and abs(b - z) < MARGIN for a, b in zip(rx, rz)): return True
+        return False
 
     out = {'city': city, 'credit': '(c) OpenStreetMap contributors, ODbL', 'buildings': [], 'water': [], 'canals': [],
            'roads': [], 'areas': [], 'rails': []}
