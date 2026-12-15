@@ -49,6 +49,10 @@ def load(city, root):
 OSM_LAND_ONLY = {'venice'}
 
 
+# the grand streets kept from the map even where we draw our own blocks (with their width in metres)
+AVENUE = {'trunk': 26, 'primary': 24, 'secondary': 18}
+
+
 def refine_sdf(SDF, X0, Z0, RES, osm, sub=4):
     """Redraw the coarse HD coastline (signed distance, metres, + on land) with OSM's water and built-up land,
     inside the area the OSM extract covers. Land = (old land or built-up) minus water; building footprints win."""
@@ -106,7 +110,11 @@ def refine_sdf(SDF, X0, Z0, RES, osm, sub=4):
     jj, ii = np.mgrid[0:fh, 0:fw].astype(np.float32) / sub
     old = ndimage.map_coordinates(SDF[j0:j1 + 1, i0:i1 + 1], [jj, ii], order=1, mode='nearest') > 0
     if osm.get('city') in OSM_LAND_ONLY: old[:] = False
-    land = (old & ~wat & ~wide) | built | foot
+    if osm.get('city') in OSM_LAND_ONLY:
+        land = (old & ~wat & ~wide) | built | foot
+    else:
+        # a river city: the mapped river (islands are its holes) is the truth; quays and bridges don't fill it
+        land = (old | built) & ~wat & ~wide
     land = ndimage.binary_fill_holes(land)                        # courtyards shut in by houses stay land
     dl = ndimage.distance_transform_edt(land) * f
     dw = ndimage.distance_transform_edt(~land) * f
@@ -323,5 +331,7 @@ def build(ctx):
     return {'chunks': layout, 'water': key + '_water.bin' if water_rows else None,
             'land': key + '_land.bin' if land_rows else None, 'buildings': nb,
             'tris': sum(L['verts'] for L in layout) // 3, 'footprints': footprints, 'covered': covered,
-            'roads': osm['roads'] if footprints else [], 'areas': osm['areas'] if footprints else [],
+            'roads': osm['roads'] if footprints else [r for r in osm['roads'] if r['k'] in AVENUE and not r.get('b')],
+            'areas': osm['areas'] if footprints else [],
+            'avenues': [r for r in osm['roads'] if r['k'] in AVENUE and not r.get('b')],
             'water_prep': prep(water_union.buffer(2.0)) if water_union is not None and not water_union.is_empty else None, 'water_polys': [r for p in getattr(water_union, 'geoms', [water_union]) for r in [list(p.exterior.coords)] + [list(i.coords) for i in p.interiors]] if water_union is not None and not water_union.is_empty else []}

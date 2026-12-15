@@ -117,7 +117,7 @@ def paint(ctx):
             c_.fill()
         rs, rc = surface()
         rc.set_line_cap(cairo.LINE_CAP_ROUND); rc.set_line_join(cairo.LINE_JOIN_ROUND)
-        WIDTH = {'motorway': 18, 'trunk': 16, 'primary': 14, 'secondary': 12, 'tertiary': 10, 'residential': 8,
+        WIDTH = {'motorway': 18, 'trunk': 26, 'primary': 24, 'secondary': 18, 'tertiary': 10, 'residential': 8,
                  'unclassified': 7, 'living_street': 6, 'service': 5, 'pedestrian': 6, 'footway': 3, 'path': 2.5,
                  'steps': 3, 'cycleway': 3, 'track': 4, 'pier': 6}
         for r in osm['roads']:

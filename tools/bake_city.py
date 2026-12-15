@@ -932,6 +932,16 @@ def bake(html):
             'walls': STY['far'][2], 'out_dir': os.path.join(OUT, 'osm_raw')})
         print('osm: %d buildings, %d triangles in %d chunks' % (OSMB['buildings'], OSMB['tris'], len(OSMB['chunks'])))
 
+    # the map's grand avenues: no house on them, plane trees down both sides (planted further on)
+    AVE_PREP, AVE_LINES = None, []
+    if OSMB is not None and OSMB.get('avenues') and KEY not in OSM_BUILDINGS:
+        from shapely.geometry import LineString as _LS
+        from shapely.ops import unary_union as _uu
+        from shapely.prepared import prep as _prep
+        AVW = osm_city.AVENUE
+        AVE_LINES = [(r['l'], AVW[r['k']]) for r in OSMB['avenues']]
+        AVE_PREP = _prep(_uu([_LS(l).buffer(w / 2, cap_style=2) for l, w in AVE_LINES]))
+
     def osm_here(x, z):
         return OSMB is not None and OSMB['buildings'] > 0 and rdist(x, z) < OSM_R
 
@@ -942,6 +952,11 @@ def bake(html):
         for a_, b_ in ((0, 0), (.5, .5), (.5, -.5), (-.5, .5), (-.5, -.5)):
             px = x + a_ * w * c_ + b_ * d * s_; pz = z - a_ * w * s_ + b_ * d * c_
             if landS(px, pz) < SBK or meshH(px, pz) < 1.5: return False
+        if AVE_PREP is not None:
+            from shapely.geometry import box as _sbox
+            from shapely import affinity as _aff
+            if AVE_PREP.intersects(_aff.rotate(_sbox(x - w / 2, z - d / 2, x + w / 2, z + d / 2), -ry, use_radians=True)):
+                return False
         if OSMB is not None and OSMB.get('water_prep') is not None:
             from shapely.geometry import box as _sbox
             from shapely import affinity as _aff
@@ -1394,6 +1409,20 @@ def bake(html):
             continue
         sz_ = (1.8 if wz == 'forest' else 1.2) + rnd() * .9
         add('tree', pick(rnd, TREEC), x, terrainH(x, z), z, sz_, 0, 0)
+    # plane trees down both sides of the avenues, every ~12 m
+    for l_, w_ in AVE_LINES:
+        if w_ < 20: continue
+        for (ax, az), (bx, bz) in zip(l_, l_[1:]):
+            L_ = math.hypot(bx - ax, bz - az)
+            if L_ < 1: continue
+            ux, uz = (bx - ax) / L_, (bz - az) / L_
+            k = 6.0
+            while k < L_:
+                for sd in (-1, 1):
+                    x = ax + ux * k - uz * sd * (w_ / 2 - 2.5); z = az + uz * k + ux * sd * (w_ / 2 - 2.5)
+                    if landS(x, z) > SBK and inTown(x, z) and rdist(x, z) < 2600 and not nearStart(x, z):
+                        add('tree', STY.get('tree', '#4f7a35'), x, terrainH(x, z), z, .75 + rnd() * .25, 0, 0)
+                k += 12
     # plane trees along the embankments: one row on the quay road, in town, every ~13 m
     if KEY != 'venice' and not DRY:
         gx = X0
