@@ -420,6 +420,7 @@ func _build_rio() -> void:
 		var veg := Color(0x35532aff)
 		var mat := StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
 		mat.roughness = 0.9
 		for D in info.domes:
 			var R: float = D.R
@@ -451,7 +452,7 @@ func _build_rio() -> void:
 					var q := [pos[i][k], pos[i][k + 1], pos[i + 1][k + 1], pos[i + 1][k]]
 					var uvs := [Vector2(k * 24.0 / NA, i * 10.0 / NP), Vector2((k + 1) * 24.0 / NA, i * 10.0 / NP),
 						Vector2((k + 1) * 24.0 / NA, (i + 1) * 10.0 / NP), Vector2(k * 24.0 / NA, (i + 1) * 10.0 / NP)]
-					for tri in [[0, 2, 1], [0, 3, 2]]:
+					for tri in [[0, 1, 2], [0, 2, 3]]:
 						for j in tri:
 							var p: Vector3 = q[j]
 							st2.set_uv(uvs[j])
@@ -468,9 +469,9 @@ func _build_rio() -> void:
 				var ny := ns[i].y
 				var v := vn.get_noise_2d(p.x * .05, p.y * .12) * .5 + .5
 				# pale grey granite, streaked darker down the steep faces, scrub only on the gentler shoulders
-				var c := Color(.5 + v * .14, .47 + v * .12, .44 + v * .1)
+				var c := Color(.43 + v * .12, .41 + v * .1, .38 + v * .09)
 				if ny < .35:
-					c *= .72 + .55 * absf(vn.get_noise_2d(atan2(p.z, p.x) * 22, p.y * .03)) * 2
+					c *= .62 + .7 * absf(vn.get_noise_2d(atan2(p.z, p.x) * 22, p.y * .03)) * 2
 				var g := maxf(smoothstep(.72, .9, ny) * smoothstep(H * .3, H * .65, p.y), smoothstep(H * .1, 0.0, p.y) * .9)
 				c = c.lerp(veg, clampf(g + vn.get_noise_2d(p.x * .06, p.z * .06) * .2, 0, 1))
 				c.a = 1.0
