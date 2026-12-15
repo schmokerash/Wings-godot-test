@@ -105,6 +105,8 @@ def compact(city, path):
             if gt == 'LineString':
                 ln = [to_xz(*p) for p in geom['coordinates']]
                 if len(ln) < 2 or not near(ln): continue
+                if t.get('tunnel') not in (None, 'no') or t.get('location') == 'underground' or t.get('layer', '0').startswith('-'):
+                    continue                     # covered canals (Canal Saint-Martin under its boulevard), road tunnels
                 if t.get('waterway') in ('canal', 'river'):
                     out['canals'].append({'l': ln, 'w': num(t.get('width')), 'k': t['waterway']})
                 elif 'highway' in t:
