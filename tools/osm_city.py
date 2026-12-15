@@ -113,9 +113,14 @@ def refine_sdf(SDF, X0, Z0, RES, osm, sub=4):
     if osm.get('city') in OSM_LAND_ONLY:
         land = (old & ~wat & ~wide) | built | foot
     else:
-        # a river city: the mapped river (islands are its holes) is the truth; quays and bridges don't fill it
+        # a river city: the mapped river (islands are its holes) is the truth; quays and bridges don't fill it.
+        # The old map's inland lakes are dropped (the mapped ones replace them); only its sea, rivers and bays stay
+        lab, _ = ndimage.label(~old)
+        edge_ids = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+        old = old | ~np.isin(lab, list(edge_ids))
         land = (old | built) & ~wat & ~wide
-    land = ndimage.binary_fill_holes(land)                        # courtyards shut in by houses stay land
+    if osm.get('city') in OSM_LAND_ONLY:
+        land = ndimage.binary_fill_holes(land)                    # courtyards shut in by houses stay land
     dl = ndimage.distance_transform_edt(land) * f
     dw = ndimage.distance_transform_edt(~land) * f
     fine = np.where(land, dl, -dw).astype(np.float32)
