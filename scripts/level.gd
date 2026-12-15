@@ -140,6 +140,7 @@ func build(high_quality: bool) -> void:
 	_build_water()
 	_build_ponds()
 	_build_meet()
+	_build_rio()
 	_build_prims()
 	_build_landmarks()
 	_build_clouds()
@@ -410,6 +411,113 @@ func _build_osm(omat: ShaderMaterial) -> void:
 
 
 ## Manaus: the golden-brown Solimões runs beside the black Rio Negro, a soft wavering seam laid over the water.
+## Rio: the Sugarloaf and Urca, granite domes lathed round their axes (HD.dome), and the cable car's spans.
+func _build_rio() -> void:
+	if info.has("domes"):
+		var vn := FastNoiseLite.new()
+		vn.noise_type = FastNoiseLite.TYPE_VALUE_CUBIC
+		vn.frequency = 1.0
+		var veg := Color(0x35532aff)
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 0.9
+		for D in info.domes:
+			var R: float = D.R
+			var H: float = D.H
+			var y0b := -22.0
+			var T := H - y0b
+			var seed: float = D.seed
+			var NA := 72
+			var NP := 36
+			var pos := []
+			for i in NP + 1:
+				var t := float(i) / NP
+				var rr := maxf(0.01, pow(maxf(0.0, 1.0 - pow(t, 1.8)), 0.55))
+				var row := []
+				for k in NA + 1:
+					var a := TAU * k / NA
+					var st := vn.get_noise_2d(cos(a) * 3 + seed, t * 2.2) * .5 + (vn.get_noise_2d(a * 14 + seed, t * 9) * .5) * .12 \
+						+ (vn.get_noise_2d(sin(a) * 6, t * 4 + seed) * .5) * .25
+					var r2 := rr * (1.0 + st * .2)
+					var y := t * T + y0b
+					var x := cos(a) * r2 * R * float(D.sx) + float(D.lean) * R * pow(maxf(0.0, y) / H, 2)
+					var z := sin(a) * r2 * R * float(D.sz)
+					row.append(Vector3(x, y, z))
+				pos.append(row)
+			var st2 := SurfaceTool.new()
+			st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for i in NP:
+				for k in NA:
+					var q := [pos[i][k], pos[i][k + 1], pos[i + 1][k + 1], pos[i + 1][k]]
+					var uvs := [Vector2(k * 24.0 / NA, i * 10.0 / NP), Vector2((k + 1) * 24.0 / NA, i * 10.0 / NP),
+						Vector2((k + 1) * 24.0 / NA, (i + 1) * 10.0 / NP), Vector2(k * 24.0 / NA, (i + 1) * 10.0 / NP)]
+					for tri in [[0, 2, 1], [0, 3, 2]]:
+						for j in tri:
+							var p: Vector3 = q[j]
+							st2.set_uv(uvs[j])
+							st2.set_color(Color.WHITE)
+							st2.add_vertex(p)
+			st2.generate_normals()
+			var arr := st2.commit_to_arrays()
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			var cs := PackedColorArray()
+			cs.resize(vs.size())
+			for i in vs.size():
+				var p := vs[i]
+				var ny := ns[i].y
+				var v := vn.get_noise_2d(p.x * .05, p.y * .12) * .5 + .5
+				# pale grey granite, streaked darker down the steep faces, scrub only on the gentler shoulders
+				var c := Color(.5 + v * .14, .47 + v * .12, .44 + v * .1)
+				if ny < .35:
+					c *= .72 + .55 * absf(vn.get_noise_2d(atan2(p.z, p.x) * 22, p.y * .03)) * 2
+				var g := maxf(smoothstep(.72, .9, ny) * smoothstep(H * .3, H * .65, p.y), smoothstep(H * .1, 0.0, p.y) * .9)
+				c = c.lerp(veg, clampf(g + vn.get_noise_2d(p.x * .06, p.z * .06) * .2, 0, 1))
+				c.a = 1.0
+				cs[i] = c
+			arr[Mesh.ARRAY_COLOR] = cs
+			var m := ArrayMesh.new()
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			var mi := MeshInstance3D.new()
+			mi.mesh = m
+			mi.material_override = mat
+			mi.position = Vector3(D.x, 0, D.z)
+			add_child(mi)
+	if info.has("cables"):
+		var cm := StandardMaterial3D.new()
+		cm.albedo_color = Color(0x1d1a18ff)
+		var car_m := StandardMaterial3D.new()
+		car_m.albedo_color = Color(0x6b4a2eff)
+		for C in info.cables:
+			var a := Vector3(C[0][0], C[0][1], C[0][2])
+			var b := Vector3(C[1][0], C[1][1], C[1][2])
+			var pts := []
+			for i in 25:
+				var t := i / 24.0
+				pts.append(a.lerp(b, t) - Vector3(0, 48.0 * t * (1 - t), 0))
+			for i in 24:
+				var p0: Vector3 = pts[i]
+				var p1: Vector3 = pts[i + 1]
+				var seg := MeshInstance3D.new()
+				var cyl := CylinderMesh.new()
+				cyl.top_radius = .12
+				cyl.bottom_radius = .12
+				cyl.height = p0.distance_to(p1)
+				cyl.radial_segments = 4
+				seg.mesh = cyl
+				seg.material_override = cm
+				add_child(seg)
+				seg.look_at_from_position((p0 + p1) * .5, p1, Vector3.UP if absf((p1 - p0).normalized().y) < .99 else Vector3.RIGHT)
+				seg.rotate_object_local(Vector3.RIGHT, PI / 2)
+			var car := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(3, 2, 2)
+			car.mesh = bm
+			car.material_override = car_m
+			car.position = pts[9] - Vector3(0, 2.4, 0)
+			add_child(car)
+
+
 func _build_meet() -> void:
 	if not info.has("meet"):
 		return

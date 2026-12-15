@@ -12,7 +12,7 @@ Writes: data/<city>_level.json  (route, landmarks, sights, bridges, fields, sett
         data/<city>_terrain.bin (terrain grid: heights, normals, colours + texture weights)
         data/<city>_prims.bin   (every box, roof, cone, tree... as float32 rows)
 """
-import base64, io, json, math, os, struct, sys
+import base64, io, json, math, os, re, struct, sys
 
 import numpy as np
 from PIL import Image
@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'data')
 KEY = 'newyork'
 CITIES = ['newyork', 'paris', 'london', 'venice', 'lisboa', 'salvador', 'manaus', 'cairo',
-          'saopaulo', 'petropolis', 'ouropreto', 'palmira']
+          'saopaulo', 'petropolis', 'ouropreto', 'palmira', 'rio']
 
 
 # ---------------------------------------------------------------- helpers (as in game.html)
@@ -64,7 +64,58 @@ def hexcol(h):
 
 
 # ---------------------------------------------------------------- load the HD data
+def load_rio(html_path):
+    """Rio was hand-built in the HD game (makeRio); its data comes out in the shape of the other cities' DATA entries."""
+    src = open(html_path, encoding='utf-8').read()
+    a = src.index('function makeRio(){'); b = src.index('function makeCity(', a)
+    t = src[a:b]
+    geo = json.loads(re.search(r'const GEO=(\{.*?\})', t).group(1)); geo['Q'] = 4
+    num = lambda name: json.loads(re.search(r'const ' + name + r'=(\[\[.*?\]\])', t).group(1))
+    sdf = re.search(r"img\.src='data:image/png;base64,([A-Za-z0-9+/=]+)'", t).group(1)
+    sights = [[float(la), float(lo), n, sub] for la, lo, n, sub in
+              re.findall(r"\[(-22\.\d+),(-43\.\d+),'([^']+)','([^']+)'\]", t[t.index('const SIGHTS'):])]
+    return {'geo': geo, 'sdf': sdf, 'shore': 'beach', 'land': 2, 'peaks': num('PEAKS'), 'route': num('ROUTE'),
+            'parks': [[-22.9330, -43.1745, 260, 1500, -.55],          # Aterro do Flamengo, along the bay
+                      [-22.9675, -43.2225, 500, 650, 0]],             # Jardim Botânico
+            'sights': sights, 'palms': 1, 'rio': True, 'wild': 'forest',
+            'lms': [['cristo', -22.9519, -43.2105, 0], ['copacabana', -22.9668, -43.1782, 0]]}
+
+
+class RioNoise:
+    """makeRio's gradient noise (seeded 1926), fractal and ridged sums."""
+    def __init__(self):
+        s = 1926; p = list(range(256))
+        for i in range(255, 0, -1):
+            s = (s * 16807) % 2147483647; j = s % (i + 1); p[i], p[j] = p[j], p[i]
+        self.P = p + p
+
+    def nz(self, x, y):
+        P = self.P
+        X, Y = int(math.floor(x)) & 255, int(math.floor(y)) & 255
+        x -= math.floor(x); y -= math.floor(y)
+        u = x * x * x * (x * (x * 6 - 15) + 10); v = y * y * y * (y * (y * 6 - 15) + 10)
+
+        def g(h, x, y):
+            h &= 7; a = x if h < 4 else y; b = y if h < 4 else x
+            return (-a if h & 1 else a) + (-b if h & 2 else b)
+        aa, ab, ba, bb = P[P[X] + Y], P[P[X] + Y + 1], P[P[X + 1] + Y], P[P[X + 1] + Y + 1]
+        return lerp(lerp(g(aa, x, y), g(ba, x - 1, y), u), lerp(g(ab, x, y - 1), g(bb, x - 1, y - 1), u), v) * .7
+
+    def fb(self, x, y, o=5):
+        a, f, m = 0.0, 1.0, .5
+        for _ in range(o):
+            a += self.nz(x * f, y * f) * m; f *= 2.03; m *= .5
+        return a
+
+    def rg(self, x, y, o=5):
+        a, f, m, w = 0.0, 1.0, .55, 1.0
+        for _ in range(o):
+            n = 1 - abs(self.nz(x * f, y * f) * 1.4); n *= n; a += n * m * w; w = clamp(n * 1.2, 0, 1); f *= 2.1; m *= .5
+        return a
+
+
 def load_data(html_path):
+    if KEY == 'rio': return load_rio(html_path)
     with open(html_path, encoding='utf-8') as f:
         for line in f:
             if 'const DATA={' in line and '"newyork"' in line:
@@ -90,12 +141,13 @@ STYLE = {
     'saopaulo': {'far': [8, 22, ['#c9bfae', '#b8a890', '#d8cbb0', '#a89a86']], 'land': '#9a9080', 'quay': '#a89c88', 'grid': 22, 'dens': .85, 'setback': 12},
     'petropolis': {'far': [7, 13, ['#f2eee4', '#e8d8c0', '#d8c0b0']], 'land': '#8a9a6a', 'grid': 20, 'dens': .7, 'setback': 6, 'forest': '#2f5a2c', 'trees': ['#2f5a2c', '#365f30', '#3f6a34', '#2a5028']},
     'ouropreto': {'far': [6, 10, ['#f2eee4', '#ece4d0', '#e8d8b0']], 'land': '#9a8a68', 'grid': 15, 'dens': .75, 'setback': 6, 'forest': '#41632e', 'trees': ['#41632e', '#4c6e34', '#567a3a']},
+    'rio': {'far': [7, 16, ['#f1ebdc', '#e8cf9e', '#e9c2a6', '#b7c9d9', '#f2e2d0']], 'land': '#a89a80', 'quay': '#e3cf9e', 'grid': 16, 'dens': .85, 'setback': 10, 'forest': '#2f5a2c', 'trees': ['#2f5a2c', '#3f6a34', '#2a5028', '#456f36']},
     'palmira': {'far': [6, 10, ['#f2eee4', '#ece4d0', '#e8d8b0']], 'land': '#9aa070', 'grid': 18, 'dens': .72, 'setback': 6, 'forest': '#4f7a35', 'trees': ['#4f7a35', '#5d8a3c', '#46703a', '#557f3a']},
 }
 # the ground map's streets and squares, city by city
 GROUND_COL = {'venice': ('#aea490', '#c6bba4'), 'paris': ('#9c968a', '#d2c8b2'), 'london': ('#817d76', '#c8c0b0'),
               'newyork': ('#7a756c', '#c9c0ae'), 'lisboa': ('#cfc6b2', '#e6dcc6'), 'cairo': ('#c4a87e', '#dccaa4'),
-              'saopaulo': ('#8c867a', '#cfc4ac'), 'salvador': ('#b3a283', '#d6c8a8'), 'manaus': ('#a99878', '#cfc0a0'),
+              'saopaulo': ('#8c867a', '#cfc4ac'), 'salvador': ('#b3a283', '#d6c8a8'), 'rio': ('#b9aa8c', '#e2d4b4'), 'manaus': ('#a99878', '#cfc0a0'),
               'petropolis': ('#9a8f7a', '#cfc4ac'), 'ouropreto': ('#a8987a', '#cdbf9f'), 'palmira': ('#ac9a76', '#cdbf9f')}
 
 
@@ -196,7 +248,63 @@ def bake(html):
     def inTown(x, z):
         return not TOWNS or any(math.hypot(x - a, z - c_) < r for a, c_, r in TOWNS)
 
+    RIO = KEY == 'rio'
+    if RIO:
+        RN = RioNoise()
+        _P = lambda la, lo: P(la, lo)
+        MASSIF = _P(-22.9520, -43.2330)
+        CORC = (*_P(-22.9519, -43.2105), 710.0)
+        DOMES = [dict(zip(('x', 'z'), _P(-22.9510, -43.1640)), R=220, H=220, sx=1.15, sz=.9, lean=.12, seed=3),
+                 dict(zip(('x', 'z'), _P(-22.9486, -43.1566)), R=240, H=396, sx=.92, sz=1.18, lean=.2, seed=9)]
+
+        def domeH(x, z, k=1.0):
+            h = -999.0
+            for Dm in DOMES:
+                d = math.hypot((x - Dm['x']) / Dm['sx'], (z - Dm['z']) / Dm['sz']) / (Dm['R'] * k)
+                if d < 1: h = max(h, Dm['H'] * (1 - d ** (1 / .55)) ** (1 / 1.8))
+            return h
+
+        def rioH(x, z):
+            s = landS(x, z)
+            if s < 0: return -2 - min(-s, 300) * .09
+            h = -.6 + 5.5 * smooth(0, 45, s) + 6 * smooth(45, 300, s)
+            inland = smooth(40, 160, s)
+            for kx, kz, kh, kr in PEAKS:
+                d = math.hypot(x - kx, z - kz) / kr
+                if d < 2.2: h = max(h, kh * math.exp(-d * d * 1.7) * (1 + .22 * RN.fb(x * .008, z * .008, 3)) * inland)
+            dm = math.hypot((x - MASSIF[0]) / 2300, (z - MASSIF[1]) / 1700)
+            if dm < 1.4: h = max(h, smooth(1.3, .3, dm) * (180 + 320 * RN.rg(x * .0011 + 3.1, z * .0011 - 1.7)) * smooth(150, 500, s))
+            dc = math.hypot(x - CORC[0], z - CORC[1])
+            h = max(h, CORC[2] * max(0, 1 - max(0, dc - 16) / 760) ** 1.9 + (RN.fb(x * .02, z * .02, 3) * 14 if dc > 16 else 0))
+            for Dm in DOMES:
+                d = math.hypot((x - Dm['x']) / Dm['sx'], (z - Dm['z']) / Dm['sz']) / Dm['R']
+                if d < 1.15: h = min(h, lerp(4, h, smooth(.85, 1.15, d)))
+            # the domes' cores, well inside the lathe meshes Godot draws round them (so route and houses keep clear)
+            return max(h, domeH(x, z, .78) * .92)
+
+    if RIO:
+        # the morros: forest above ~45 m and on steep ground, granite on the domes; the city keeps to the flats
+        HM_R = 40.0
+        hx = np.arange(X0, X0 + W * RES, HM_R); hz = np.arange(Z0, Z0 + H * RES, HM_R)
+        HG = np.array([[rioH(x, z) for x in hx] for z in hz], np.float32)
+        gzz, gxx = np.gradient(HG, HM_R)
+        HILL = (HG > 45) | (np.hypot(gxx, gzz) > .2)
+        HILL = ndimage.binary_dilation(HILL, iterations=1)
+
+        def on_hill(x, z):
+            i = int(round((x - X0) / HM_R)); j = int(round((z - Z0) / HM_R))
+            if i < 0 or j < 0 or i >= HILL.shape[1] or j >= HILL.shape[0]: return False
+            return bool(HILL[j, i]) or domeH(x, z) > -999
+
+        _inTown0 = inTown
+
+        def inTown(x, z):
+            return _inTown0(x, z) and not on_hill(x, z)
+
+    COPA = [P(a, b) for a, b in ((-22.9644, -43.1680), (-22.9688, -43.1770), (-22.9728, -43.1830), (-22.9820, -43.1890))]
+
     def rawH(x, z):
+        if RIO: return rioH(x, z)
         s = landS(x, z)
         if s < 0:
             return -3 - min(-s, 200) * .05
@@ -481,6 +589,7 @@ def bake(html):
         'basilica': ('basilica', 'bear', {'h': 43}), 'citadel': ('citadel', 'bear', {'h': 82}), 'arc': ('arc', 'bear', {'h': 50}),
         'sfrancisco': ('sfrancisco', 'face', {'h': 28}), 'luz': ('luz', 'face', {'h': 50}), 'farol': ('farol', 'face', {'h': 38}),
         'fort': ('fort', 'face', {'len': 50, 'dy': -.6}),
+        'cristo': ('cristo', 'bear', {'h': 38}), 'copacabana': ('copacabana', 'face', {'h': 34}),
     }
     for fn, la, lo, hd, *rest in D['lms']:
         sg = rest[0] if rest else None
@@ -756,8 +865,8 @@ def bake(html):
         'lisboa': (60, 60, 11, .05, 11, (10, 15)), 'cairo': (56, 56, 10, .04, 13, (11, 18)),
         'saopaulo': (92, 92, 15, .06, 14, (14, 24)), 'salvador': (52, 64, 11, .05, 10, (9, 13)),
         'manaus': (58, 58, 12, .06, 10, (9, 14)), 'petropolis': (58, 72, 12, .08, 10, (10, 15)),
-        'ouropreto': (48, 60, 10, .04, 9, (8, 12)), 'palmira': (58, 58, 12, .06, 10, (9, 13))}[KEY]
-    SBK = 8 if KEY == 'venice' else max(STY['setback'], 24)     # houses keep a quay and a road back from the water
+        'ouropreto': (48, 60, 10, .04, 9, (8, 12)), 'rio': (64, 84, 12, .05, 12, (10, 16)), 'palmira': (58, 58, 12, .06, 10, (9, 13))}[KEY]
+    SBK = 8 if KEY == 'venice' else 75 if KEY == 'rio' else max(STY['setback'], 24)     # houses keep a quay and a road back from the water
     SBS = 720.0
 
     def sb_frame(x, z):
@@ -852,6 +961,7 @@ def bake(html):
                 wz = wildAt(x, z, s)
                 bare = PAVED and (not inTown(x, z) or rdist(x, z) > 2850)
                 if s < 0: c = BED
+                elif RIO and s < 70 and not wz: c = hexcol('#e3cf9e')       # the beaches
                 elif s < 9 and not DRY and not bare and not PAVED: c = QUAY
                 elif PAVED and s < 9: c = QUAY * .5 + ROCK * .5
                 elif (bare or (PAVED and s < 60)) and wz != 'forest':
@@ -1083,6 +1193,14 @@ def bake(html):
             fac = B('lis_azulejo' if r() < .45 else 'lis_pombaline', 'terracotta')
             ry = ry0
             pHouse(x, g, z, ry, pick(r, ['#f3efe4', '#f2d68a', '#e8b0a0', '#a8c8d8', '#f0e2c4']), '#a8553a', LW, LD, 8 + r() * 6, fac)
+        elif KEY == 'rio':
+            # Copacabana's beachfront: tall pale apartment blocks; behind them pastel houses, a church now and then
+            ry = LRY
+            if landS(x, z) < 260 and min(math.hypot(x - a, z - c_) for a, c_ in COPA) < 900:
+                pBlock(x, g, z, ry, LW, 14 + r() * 20, LD, pick(r, ['#f1ebdc', '#eee2c4', '#e8cf9e', '#f2e2d0', '#d9d2c4']), B(hpick(x, z, 'rio_eclectic', 'sp_commercial', .6)))
+            elif not extra('church', 5, .01, x, z, ry, 28):
+                pHouse(x, g, z, ry, pick(r, ['#f1ebdc', '#eee2c4', '#e8cf9e', '#e9c2a6', '#d9a88a', '#c8d4d0', '#b7c9d9', '#f2e2d0', '#e0b9b0', '#d4c08a']),
+                       '#a8553a', LW, LD, 7 + r() * 7, B(hpick(x, z, 'rio_eclectic', 'colonial', .6), 'terracotta'))
         elif KEY in ('salvador', 'manaus', 'petropolis', 'ouropreto', 'palmira'):
             cfg = {'salvador': (6, .012, .3, ['#f2c84a', '#5a9ad8', '#e8786a', '#7ac07a', '#f2f0e8', '#e8a050', '#c87ab0'], '#a8553a', (9, 4, 9, 3, 7, 6)),
                    'manaus': (4, .015, .2, ['#f2eee4', '#f2e0b0', '#e8c8a0', '#d8e0c8', '#f0d0b8'], '#a8553a', (9, 5, 9, 3, 6, 6)),
@@ -1132,6 +1250,7 @@ def bake(html):
         if KEY == 'saopaulo':
             a, c_ = P(-23.5456, -46.6346)
             return B('sp_commercial') if math.hypot(x - a, z - c_) < 1500 else B('rio_eclectic', 'terracotta')
+        if KEY == 'rio': return B(hpick(x, z, 'rio_eclectic', 'colonial', .6), 'terracotta')
         return B({'salvador': 'salvador_pastel', 'manaus': 'manaus', 'petropolis': 'petropolis',
                   'ouropreto': 'colonial', 'palmira': 'palmira'}[KEY], 'slate' if KEY == 'petropolis' else 'terracotta')
 
@@ -1396,6 +1515,7 @@ def bake(html):
             palm = bool(PALMS) and wz != 'forest' and (s < 260 or wz == 'fields') and u < PALMS * .3
             want = u < .8 if wz == 'forest' else u < .035 if wz == 'fields' else (u < .012 if not wz and not TOWNS else False)
             if not (want or palm) or inPark(x, z) or inPlaza(x, z): continue
+            if RIO and domeH(x, z, 1.1) > -999: continue
             if OSMB and OSMB['covered'] is not None and osm_here(x, z) and OSMB['covered'].contains(SPoint(x, z)): continue
             TC.append((rd + rnd() * 150, x, z, palm, wz))
         gx += 15
@@ -1489,7 +1609,7 @@ def bake(html):
 
     BOATS = {'venice': ['gondola', 'gondola', 'gondola', 'vaporetto', 'motor'], 'paris': ['bateau', 'bateau', 'peniche'],
              'london': ['barge', 'tug', 'barge', 'peniche'], 'newyork': ['tug', 'tug', 'ferry', 'sail'],
-             'lisboa': ['fragata', 'fragata', 'fishing'], 'salvador': ['saveiro', 'saveiro', 'fishing'],
+             'lisboa': ['fragata', 'fragata', 'fishing'], 'salvador': ['saveiro', 'saveiro', 'fishing'], 'rio': ['fishing', 'sail', 'saveiro', 'ferry'],
              'manaus': ['gaiola', 'gaiola', 'fishing'], 'cairo': ['felucca']}
     TY = BOATS.get(KEY, ['fishing', 'sail', 'fishing'])
     BIG = {'ferry': 60, 'peniche': 22, 'bateau': 22, 'tug': 22, 'vaporetto': 22, 'barge': 22, 'fragata': 22, 'gaiola': 22}
@@ -1673,6 +1793,14 @@ def bake(html):
                         'credit': '© OpenStreetMap contributors'}
     if D.get('meet'):
         level['meet'] = MEET
+    if RIO:
+        # the Sugarloaf and Urca as sculpted domes (Godot lathes them), and the bondinho's two spans
+        level['domes'] = [{k: float(Dm[k]) if k != 'seed' else Dm[k] for k in ('x', 'z', 'R', 'H', 'sx', 'sz', 'lean', 'seed')} for Dm in DOMES]
+        Uc = DOMES[0]; Sc = DOMES[1]
+        a_ = [Uc['x'] + .12 * 220 * 1.15, 224.0, Uc['z']]
+        b_ = [Sc['x'] + .2 * 240 * .92 - 20, 398.0, Sc['z'] - 10]
+        sp = P(-22.9553, -43.1654)
+        level['cables'] = [[[sp[0], terrainH(*sp) + 8, sp[1]], a_], [a_, b_]]
     with open(os.path.join(OUT, KEY + '_level.json'), 'w') as f:
         json.dump(level, f, separators=(',', ':'), default=float)
     print('loop %.0f m (%d samples), %.1f min per lap' % (LEN, NS, LEN / 34 / 60))

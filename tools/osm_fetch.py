@@ -29,7 +29,8 @@ REGION = {'venice': 'europe/italy/nord-est', 'newyork': 'north-america/us/new-yo
           'london': 'europe/united-kingdom/england/greater-london', 'lisboa': 'europe/portugal',
           'salvador': 'south-america/brazil/nordeste', 'manaus': 'south-america/brazil/norte', 'cairo': 'africa/egypt',
           'saopaulo': 'south-america/brazil/sudeste', 'petropolis': 'south-america/brazil/sudeste',
-          'ouropreto': 'south-america/brazil/sudeste', 'palmira': 'south-america/brazil/sudeste'}
+          'ouropreto': 'south-america/brazil/sudeste', 'palmira': 'south-america/brazil/sudeste',
+          'rio': 'south-america/brazil/sudeste'}
 
 
 def num(v):
