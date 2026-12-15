@@ -114,7 +114,7 @@ func flight_minutes(mins: float, d0: float) -> float:
 		var g2 := ground_at_d(e - 120)
 		var g3 := ground_at_d(e + 200)
 		var sc := (base_at(e) - maxf(0, g)) + (base_at(e - 120) - maxf(0, g2)) * 0.5 + absf(maxf(0, g3) - maxf(0, g)) * 0.8 \
-			+ (0.0 if g < -1 else 60.0) + absf(d - tg) * 0.03
+			+ (0.0 if g < -1 else 60.0) + absf(d - tg) * 0.1
 		if sc < bs:
 			var dv := 0.0
 			var o := 0.0
@@ -488,7 +488,7 @@ func _build_rio() -> void:
 		var cm := StandardMaterial3D.new()
 		cm.albedo_color = Color(0x1d1a18ff)
 		var car_m := StandardMaterial3D.new()
-		car_m.albedo_color = Color(0x6b4a2eff)
+		car_m.albedo_color = Color(0x9a3a26ff)
 		for C in info.cables:
 			var a := Vector3(C[0][0], C[0][1], C[0][2])
 			var b := Vector3(C[1][0], C[1][1], C[1][2])
@@ -496,27 +496,48 @@ func _build_rio() -> void:
 			for i in 25:
 				var t := i / 24.0
 				pts.append(a.lerp(b, t) - Vector3(0, 48.0 * t * (1 - t), 0))
-			for i in 24:
-				var p0: Vector3 = pts[i]
-				var p1: Vector3 = pts[i + 1]
-				var seg := MeshInstance3D.new()
-				var cyl := CylinderMesh.new()
-				cyl.top_radius = .12
-				cyl.bottom_radius = .12
-				cyl.height = p0.distance_to(p1)
-				cyl.radial_segments = 4
-				seg.mesh = cyl
-				seg.material_override = cm
-				add_child(seg)
-				seg.look_at_from_position((p0 + p1) * .5, p1, Vector3.UP if absf((p1 - p0).normalized().y) < .99 else Vector3.RIGHT)
-				seg.rotate_object_local(Vector3.RIGHT, PI / 2)
+			# the two steel ropes as one tube each (a continuous line, not separate rods)
+			for side in [-1.2, 1.2]:
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				for i in 24:
+					var p0: Vector3 = pts[i]
+					var p1: Vector3 = pts[i + 1]
+					var dirv := (p1 - p0).normalized()
+					var sidev := dirv.cross(Vector3.UP).normalized()
+					var upv := sidev.cross(dirv).normalized()
+					var off: Vector3 = sidev * float(side)
+					var r := 0.45
+					var ring := [upv * r, sidev * r, -upv * r, -sidev * r]
+					for k in 4:
+						var a0: Vector3 = p0 + off + ring[k]
+						var a1: Vector3 = p0 + off + ring[(k + 1) % 4]
+						var b0: Vector3 = p1 + off + ring[k]
+						var b1: Vector3 = p1 + off + ring[(k + 1) % 4]
+						for q in [a0, b0, b1, a0, b1, a1]:
+							st.add_vertex(q)
+				st.generate_normals()
+				var rope := MeshInstance3D.new()
+				rope.mesh = st.commit()
+				rope.material_override = cm
+				cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				add_child(rope)
 			var car := MeshInstance3D.new()
 			var bm := BoxMesh.new()
-			bm.size = Vector3(3, 2, 2)
+			bm.size = Vector3(4.5, 3.2, 3.2)
 			car.mesh = bm
 			car.material_override = car_m
-			car.position = pts[9] - Vector3(0, 2.4, 0)
+			var cp: Vector3 = pts[9]
+			car.position = cp - Vector3(0, 5.5, 0)
+			car.rotation.y = atan2(-(b - a).z, (b - a).x)
 			add_child(car)
+			var hanger := MeshInstance3D.new()
+			var hb := BoxMesh.new()
+			hb.size = Vector3(0.3, 3.6, 0.3)
+			hanger.mesh = hb
+			hanger.material_override = cm
+			hanger.position = cp - Vector3(0, 2.0, 0)
+			add_child(hanger)
 
 
 func _build_meet() -> void:

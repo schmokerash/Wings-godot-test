@@ -275,7 +275,8 @@ def bake(html):
             dm = math.hypot((x - MASSIF[0]) / 2300, (z - MASSIF[1]) / 1700)
             if dm < 1.4: h = max(h, smooth(1.3, .3, dm) * (180 + 320 * RN.rg(x * .0011 + 3.1, z * .0011 - 1.7)) * smooth(150, 500, s))
             dc = math.hypot(x - CORC[0], z - CORC[1])
-            h = max(h, CORC[2] * max(0, 1 - max(0, dc - 16) / 760) ** 1.9 + (RN.fb(x * .02, z * .02, 3) * 14 if dc > 16 else 0))
+            # a level summit platform for the Christ (about 34 m across), then the cone and its crags
+            h = max(h, CORC[2] * max(0, 1 - max(0, dc - 34) / 760) ** 1.9 + RN.fb(x * .02, z * .02, 3) * 14 * smooth(34, 60, dc))
             for Dm in DOMES:
                 d = math.hypot((x - Dm['x']) / Dm['sx'], (z - Dm['z']) / Dm['sz']) / Dm['R']
                 if d < 1.15: h = min(h, lerp(4, h, smooth(.85, 1.15, d)))
@@ -390,7 +391,7 @@ def bake(html):
     pts = [(P(la, lo)[0], y, P(la, lo)[1]) for la, lo, y in D['route']]
     # the showpieces: the loop swings round the Eiffel Tower (and the pyramids), and passes close by the others
     SHOW = {'paris': [('eiffel', 'orbit', 300), ('notredame', 'pass', 160), ('sacrecoeur', 'pass', 230)],
-            'newyork': [('liberty', 'pass', 150)], 'london': [('stpauls', 'pass', 190)],
+            'newyork': [('liberty', 'orbit', 190)], 'london': [('stpauls', 'pass', 190)],
             'venice': [('campanile', 'pass', 150)], 'cairo': [('pyr', 'orbit', 430)],
             'salvador': [('lacerda', 'pass', 170)], 'lisboa': [('belem', 'pass', 160)]}.get(KEY, [])
     for fn, mode, r_ in SHOW:
@@ -589,7 +590,7 @@ def bake(html):
         'basilica': ('basilica', 'bear', {'h': 43}), 'citadel': ('citadel', 'bear', {'h': 82}), 'arc': ('arc', 'bear', {'h': 50}),
         'sfrancisco': ('sfrancisco', 'face', {'h': 28}), 'luz': ('luz', 'face', {'h': 50}), 'farol': ('farol', 'face', {'h': 38}),
         'fort': ('fort', 'face', {'len': 50, 'dy': -.6}),
-        'cristo': ('cristo', 'bear', {'h': 38}), 'copacabana': ('copacabana', 'face', {'h': 34}),
+        'cristo': ('cristo', 'bear', {'h': 38, 'dy': -1.2}), 'copacabana': ('copacabana', 'face', {'h': 34}),
     }
     for fn, la, lo, hd, *rest in D['lms']:
         sg = rest[0] if rest else None

@@ -51,7 +51,7 @@ func _ready() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
-	for id in ["title", "menu", "story", "campaign", "free", "passport", "logbook", "sensor", "settings", "cutscene", "pause", "results"]:
+	for id in ["title", "menu", "story", "campaign", "free", "passport", "logbook", "sensor", "settings", "about", "cutscene", "pause", "results"]:
 		var c := Control.new()
 		c.name = id
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -114,6 +114,8 @@ func go(id: String) -> void:
 			_build_settings()
 		"sensor":
 			_build_sensor()
+		"about":
+			_build_about()
 	show_screen(id)
 
 
@@ -216,9 +218,25 @@ func _build_title() -> void:
 	_press = WOB.sub("— tap or press any key —", 12)
 	v.add_child(_press)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
-	root.gui_input.connect(func(e: InputEvent):
-		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
-			go("menu"))
+	# version and map credit, small in the corners
+	var ver := WOB.label("v" + str(ProjectSettings.get_setting("application/config/version", "")), "type", 10, Color(WOB.CREAM, 0.45))
+	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.offset_left = -120; ver.offset_top = -22; ver.offset_right = -10; ver.offset_bottom = -6
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	root.add_child(ver)
+	var osm := WOB.label("Map data © OpenStreetMap contributors", "type", 9, Color(WOB.CREAM, 0.4))
+	osm.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	osm.offset_left = 10; osm.offset_top = -22; osm.offset_right = 360; osm.offset_bottom = -6
+	root.add_child(osm)
+
+
+## The title takes a tap anywhere on the screen, before any control can swallow it.
+func _input(e: InputEvent) -> void:
+	if current != "title":
+		return
+	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+		get_viewport().set_input_as_handled()
+		go("menu")
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -239,7 +257,7 @@ func _build_menu() -> void:
 	v.add_child(WOB.orn())
 	var items := [["História · Story", "story", true], ["Campanha · Brasil", "campaign", false], ["Voo Livre · Free Flight", "free", false],
 		["Passaporte · Postcards", "passport", false], ["Diário de Bordo · Logbook", "logbook", false], ["Sensor", "sensor", false],
-		["Settings", "settings", false]]
+		["Settings", "settings", false], ["Sobre · About", "about", false]]
 	for it in items:
 		var id: String = it[1]
 		v.add_child(WOB.btn(it[0], func(): go(id), it[2]))
@@ -623,6 +641,34 @@ func _refresh_sensor() -> void:
 
 
 # ---------------------------------------------------------------- settings
+func _build_about() -> void:
+	var v := _card_page("about", 640)
+	v.add_child(WOB.h2("SOBRE · ABOUT", 26))
+	v.add_child(WOB.orn())
+	var para := func(head: String, body: String):
+		var h := WOB.label(head, "menu", 14, WOB.GOLD2, 0.06)
+		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(h)
+		var b := WOB.label(body, "type", 12, WOB.CREAM)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size.x = 600
+		v.add_child(b)
+	para.call("How to play", "Your exercise bike is the engine. Pedal faster to climb, ease off to descend: the altimeter's gold band shows the height " +
+		"the course wants, and the banner tells you to push harder or ease off. Fly through the rings for points, chain them for combos, " +
+		"and catch the three postcards on each flight to fill your passport. Story chapters chase the stolen plans around the world; " +
+		"the campaign tours Brasil; free flight is just you and the city.")
+	para.call("Connecting your sensor", "Any Bluetooth cadence sensor (cycling speed & cadence, such as the CooSpo BK467 or Magene S3) works. " +
+		"Fit it to the crank, give the pedals a few turns to wake it, then open Sensor and tap Connect. Allow Bluetooth and location " +
+		"when Android asks. No sensor? Use the ▲ ▼ buttons in flight to fly with a simulated cadence.")
+	para.call("Your health", "This is a game, not medical or training advice. Check with your doctor before starting a new exercise programme, " +
+		"especially if you have a heart condition or other health concerns. Warm up, drink water, and stop at once if you feel pain, " +
+		"dizziness, faintness or shortness of breath. Make sure your bike is stable and set up correctly before you ride.")
+	v.add_child(WOB.orn())
+	v.add_child(WOB.sub("Wings over Brasil v%s · © 2026 Pedal Power Games" % ProjectSettings.get_setting("application/config/version", ""), 11))
+	v.add_child(WOB.sub("Map data © OpenStreetMap contributors (openstreetmap.org/copyright)", 10))
+	_back(v)
+
+
 func _build_settings() -> void:
 	var v := _card_page("settings", 560)
 	v.add_child(WOB.h2("SETTINGS"))
