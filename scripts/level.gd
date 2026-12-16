@@ -35,6 +35,11 @@ var terrain_mat: ShaderMaterial
 var clouds: Array[Sprite3D] = []
 var look: Dictionary = {}
 var _anchors: Array = []
+var boats: Array = []          # {node, mv, ph, amp, len, stop, puffs}
+var _boat_lights: Array[MeshInstance3D] = []
+var _boat_storm := 1.0
+static var _boat_data: Dictionary = {}
+static var _boat_meshes: Dictionary = {}
 
 
 func load_data(city := "newyork") -> void:
@@ -142,6 +147,7 @@ func build(high_quality: bool) -> void:
 	_build_meet()
 	_build_rio()
 	_build_prims()
+	_build_boats()
 	_build_landmarks()
 	_build_clouds()
 	apply_look("day")
@@ -155,6 +161,9 @@ func apply_look(key: String) -> void:
 	var sky_c: Array = L.get("sky", info.sky)
 	var fog_c := Color(L.get("fog", info.fog))
 	var night: bool = L.get("night", false)
+	for bl in _boat_lights:
+		bl.visible = night
+	_boat_storm = 2.2 if L.get("storm", false) else 1.0
 	var storm: bool = L.get("storm", false)
 	var top := Color(sky_c[0])
 	var hor := Color(sky_c[1])
@@ -538,6 +547,228 @@ func _build_rio() -> void:
 			hanger.material_override = cm
 			hanger.position = cp - Vector3(0, 2.0, 0)
 			add_child(hanger)
+
+
+# ---------------------------------------------------------------- boats (HD boats: hulls, wakes, smoke, bob)
+const BOAT_MODELS := {"gondola": ["gondola_m", 11.0, -PI / 2, 0.15], "vaporetto": ["vaporetto_m", 23.0, PI / 2, 0.6]}
+const BOAT_LEN := {"fishing": 8.0, "sail": 9.0, "saveiro": 12.0, "felucca": 10.0, "gondola": 11.0, "motor": 9.0, "vaporetto": 23.0,
+	"bateau": 30.0, "peniche": 38.0, "barge": 26.0, "tug": 28.0, "ferry": 90.0, "fragata": 20.0, "gaiola": 26.0, "liner": 110.0}
+
+
+func _boat_mesh(t: String, ci: int, lights := false) -> ArrayMesh:
+	var key := "%s|%d|%s" % [t, ci, lights]
+	if _boat_meshes.has(key):
+		return _boat_meshes[key]
+	if _boat_data.is_empty():
+		_boat_data = JSON.parse_string(FileAccess.get_file_as_string(DATA_DIR + "boats.json"))
+	var vars: Array = _boat_data[t]
+	var d: Dictionary = vars[ci % vars.size()]
+	var p: Array = d.lp if lights else d.p
+	if p.is_empty():
+		_boat_meshes[key] = null
+		return null
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c: Array = d.c
+	for i in p.size() / 3:
+		if lights:
+			st.set_color(Color(1.0, 0.85, 0.56))
+		else:
+			st.set_color(Color(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]))
+		st.add_vertex(Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]))
+	st.generate_normals()
+	var m := st.commit()
+	_boat_meshes[key] = m
+	return m
+
+
+## Two foam lines spreading back from the stern and a crescent at the bow (HD wakeGeo).
+func _wake_mesh(len: float) -> ArrayMesh:
+	var key := "wake|%d" % roundi(len)
+	if _boat_meshes.has(key):
+		return _boat_meshes[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var add := func(v: Vector3, f: float):
+		st.set_color(Color(1, 1, 1, f * 0.42))
+		st.add_vertex(v)
+	for sd in [-1.0, 1.0]:
+		for i in 10:
+			var a := i / 10.0
+			var b := (i + 1) / 10.0
+			var za := len * .45 + a * len * 2.4
+			var zb := len * .45 + b * len * 2.4
+			var xa: float = sd * (len * .12 + a * len * .6)
+			var xb: float = sd * (len * .12 + b * len * .6)
+			var w := .9 + a * 2
+			var fa := 1.0 - a
+			var fb := 1.0 - b
+			add.call(Vector3(xa, 0, za), fa); add.call(Vector3(xb + sd * w, 0, zb), fb); add.call(Vector3(xb, 0, zb), fb)
+			add.call(Vector3(xa, 0, za), fa); add.call(Vector3(xa + sd * w, 0, za), fa); add.call(Vector3(xb + sd * w, 0, zb), fb)
+	for i in 8:
+		var a := -1.0 + i / 4.0
+		var b := -1.0 + (i + 1) / 4.0
+		var r := len * .09
+		add.call(Vector3(0, 0, -len * .48), 1.0)
+		add.call(Vector3(sin(b) * r * 2.2, 0, -len * .48 + cos(b) * r), .6)
+		add.call(Vector3(sin(a) * r * 2.2, 0, -len * .48 + cos(a) * r), .6)
+	var m := st.commit()
+	_boat_meshes[key] = m
+	return m
+
+
+func _build_boats() -> void:
+	boats.clear()
+	_boat_lights.clear()
+	var list: Array = info.get("boats", [])
+	if list.is_empty():
+		return
+	var bmat := StandardMaterial3D.new()
+	bmat.vertex_color_use_as_albedo = true
+	bmat.vertex_color_is_srgb = true
+	bmat.roughness = 0.85
+	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var lmat := StandardMaterial3D.new()
+	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lmat.albedo_color = Color(1.0, 0.85, 0.56)
+	var wmat := StandardMaterial3D.new()
+	wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wmat.vertex_color_use_as_albedo = true
+	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	pmat.albedo_texture = _cloud_texture()
+	pmat.albedo_color = Color(0.6, 0.6, 0.6, 0.45)
+	pmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1, 1)
+	for o in list:
+		var t: String = o.t
+		var node := Node3D.new()
+		node.position = Vector3(o.x, 0, o.z)
+		node.rotation = Vector3(0, o.ry, 0)
+		node.rotation_order = EULER_ORDER_YXZ
+		add_child(node)
+		if BOAT_MODELS.has(t):
+			var MB: Array = BOAT_MODELS[t]
+			var inst := _model(MB[0]).instantiate() as Node3D
+			var b := scene_aabb(inst)
+			var sc: float = MB[1] / b.size.x
+			var a: float = MB[2]
+			var cx := -(b.position.x + b.size.x * .5) * sc
+			var cz := -(b.position.z + b.size.z * .5) * sc
+			inst.scale = Vector3.ONE * sc
+			inst.rotation.y = a
+			inst.position = Vector3(cos(a) * cx + sin(a) * cz, -b.position.y * sc - float(MB[3]), -sin(a) * cx + cos(a) * cz)
+			node.add_child(inst)
+			if t == "gondola":
+				_add_gondolier(node, bmat)
+		else:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _boat_mesh(t, int(o.ci))
+			mi.material_override = bmat
+			node.add_child(mi)
+			var lm := _boat_mesh(t, int(o.ci), true)
+			if lm:
+				var li := MeshInstance3D.new()
+				li.mesh = lm
+				li.material_override = lmat
+				li.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				li.visible = false
+				node.add_child(li)
+				_boat_lights.append(li)
+		var L: float = BOAT_LEN.get(t, 10.0)
+		var mv = o.get("mv", null)
+		if mv != null and t != "gondola":
+			var w := MeshInstance3D.new()
+			w.mesh = _wake_mesh(L)
+			w.material_override = wmat
+			w.position.y = 0.08
+			w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.add_child(w)
+		var puffs := []
+		if _boat_data.has(t):
+			for f in _boat_data[t][0].f:
+				for k in 5:
+					var sp := MeshInstance3D.new()
+					sp.mesh = quad
+					sp.material_override = pmat.duplicate()
+					sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					sp.set_meta("f", Vector3(f[0], f[1], f[2]))
+					sp.set_meta("k", k)
+					node.add_child(sp)
+					puffs.append(sp)
+		var amp := 0.12 if t in ["liner", "ferry"] else (0.08 if t == "gondola" else 0.22)
+		boats.append({"node": node, "mv": (mv.duplicate() if mv != null else null), "ph": absf(sin(float(o.x) * .37 + float(o.z) * .11)) * 6.3,
+			"amp": amp, "len": L, "stop": false, "puffs": puffs})
+
+
+func _add_gondolier(node: Node3D, mat: Material) -> void:
+	var parts := [[Color(0xf2f2f2ff), Vector3(0, .75, 3.9), Vector3(.42, .75, .28)], [Color(0x1a2a5aff), Vector3(0, .4, 3.9), Vector3(.4, .45, .28)],
+		[Color(0xe8c8a8ff), Vector3(0, 1.62, 3.9), Vector3(.22, .24, .22)]]
+	for pt in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = pt[2]
+		mi.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = pt[0]
+		mi.material_override = m
+		mi.position = pt[1] + Vector3(0, pt[2].y * .5 + .35, 0)
+		node.add_child(mi)
+	var hat := MeshInstance3D.new()
+	var cy := CylinderMesh.new()
+	cy.top_radius = .2
+	cy.bottom_radius = .2
+	cy.height = .06
+	hat.mesh = cy
+	var hm := StandardMaterial3D.new()
+	hm.albedo_color = Color(0xc8b070ff)
+	hat.material_override = hm
+	hat.position = Vector3(0, 1.83 + .35, 3.9)
+	node.add_child(hat)
+
+
+## Bob and roll everyone; boats under way follow the loop's river line and stop short of the bank (HD boatTick).
+func _process(dt: float) -> void:
+	if boats.is_empty():
+		return
+	dt = minf(dt, 0.1)
+	var t := Time.get_ticks_msec() / 1000.0
+	var st := _boat_storm
+	for u in boats:
+		var n: Node3D = u.node
+		var mv = u.mv
+		if mv != null and not u.stop:
+			var sp: float = float(mv.v) * dt
+			mv.s = float(mv.s) + sp * float(mv.dir)
+			var p := path_at(mv.s)
+			var x := p.x + cos(p.z) * float(mv.o)
+			var z := p.y + sin(p.z) * float(mv.o)
+			var ahead: float = float(mv.dir) * float(u.len) * 0.7
+			if ground(x + sin(p.z) * ahead, z - cos(p.z) * ahead) > -1.5:
+				mv.s = float(mv.s) - sp * float(mv.dir)
+				u.stop = true
+			else:
+				n.position.x = x
+				n.position.z = z
+				n.rotation.y = -p.z + (0.0 if float(mv.dir) > 0 else PI)
+		var ph: float = u.ph
+		var amp: float = u.amp
+		n.position.y = sin(t * 1.3 + ph) * amp * st
+		n.rotation.z = sin(t * .9 + ph * 1.7) * .035 * st * (1.0 if amp > .1 else .4)
+		n.rotation.x = sin(t * 1.1 + ph) * .02 * st
+		for spr in u.puffs:
+			var f: Vector3 = spr.get_meta("f")
+			var a := fposmod(t * .32 + float(spr.get_meta("k")) / 5.0 + ph, 1.0)
+			spr.position = Vector3(f.x, f.y + a * 9.0, f.z + a * (3.0 if (u.stop or mv == null) else 12.0))
+			var sc := 1.5 + a * 7.0
+			spr.scale = Vector3(sc, sc, 1)
+			(spr.material_override as StandardMaterial3D).albedo_color.a = (1.0 - a) * .45
 
 
 func _build_meet() -> void:

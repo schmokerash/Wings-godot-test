@@ -1582,62 +1582,31 @@ def bake(html):
         gx += 20
     if NY: build_central_park()
 
-    # boats on the water near the loop: the city's own kinds
-    def boat(x, z, ry, t):
-        def at(lx, lz):
-            c_, s_ = math.cos(ry), math.sin(ry)
-            return x + lx * c_ + lz * s_, z - lx * s_ + lz * c_
-        if t == 'ferry':
-            add('box', '#f2ead6', x, -.5, z, 9, 3, 30, ry); add('box', '#c9bfae', x, 2.5, z, 7, 2.6, 20, ry)
-            add('cyl', '#b0402a', x, 5.1, z, 1.1, 4, 1.1)
-        elif t == 'tug':
-            add('box', '#2a2a2a', x, -.5, z, 5, 2.2, 12, ry); add('box', '#b0402a', x, 1.7, z, 3.6, 2.4, 5, ry)
-            add('cyl', '#1e1e1e', x, 4.1, z, .7, 3, .7)
-        elif t in ('barge', 'peniche'):
-            add('box', '#2e2a26' if t == 'barge' else '#3a3a44', x, -.6, z, 6, 2, 32 if t == 'barge' else 26, ry)
-            if t == 'peniche':
-                cx_, cz_ = at(0, 9); add('box', '#e8e0cc', cx_, 1.4, cz_, 4.6, 2.2, 5, ry)
-            else:
-                add('box', '#6a5a44', x, 1.4, z, 5, 1.2, 24, ry)
-        elif t == 'bateau':   # the Seine's glass-roofed tour boats
-            add('box', '#f2f0e8', x, -.5, z, 6, 1.8, 28, ry); add('box', '#9fb4b8', x, 1.3, z, 5, 1.8, 22, ry)
-        elif t == 'vaporetto':
-            add('box', '#e6e0d0', x, -.5, z, 5, 1.8, 20, ry); add('box', '#4a6a7a', x, 1.3, z, 4.4, 2, 14, ry)
-        elif t == 'gaiola':   # the Amazon's two-deck river boats
-            add('box', '#f2eee4', x, -.5, z, 7, 2.2, 22, ry); add('box', '#f2eee4', x, 1.7, z, 6.4, 2.2, 16, ry)
-            add('box', '#3a6a9a', x, 3.9, z, 6.8, .3, 17, ry)
-        elif t in ('sail', 'saveiro', 'fragata', 'felucca'):
-            hull = {'sail': ('#f2ead6', 3, 9), 'saveiro': ('#c8a070', 3.4, 11), 'fragata': ('#2a2622', 4.5, 16), 'felucca': ('#e8dcc0', 3.2, 10)}[t]
-            add('box', hull[0], x, -.4, z, hull[1], 1.4, hull[2], ry)
-            sail = {'sail': '#f6f2e6', 'saveiro': '#f2ead6', 'fragata': '#a8483a', 'felucca': '#f4efe2'}[t]
-            hs = {'sail': 9, 'saveiro': 10, 'fragata': 12, 'felucca': 13}[t]
-            add('cyl', '#5a4a3a', x, 1, z, .18, hs, .18)
-            add('cone', sail, x, 1.6, z, hull[2] * .32, hs * .95, .12, ry)
-        elif t == 'gondola':
-            add('box', '#141414', x, -.3, z, 1.4, .9, 11, ry)
-        elif t == 'motor':
-            add('box', '#7a4a2a', x, -.4, z, 2.4, 1.2, 7, ry); cx_, cz_ = at(0, 1); add('box', '#e8e2d6', cx_, .8, cz_, 2, 1, 2.2, ry)
-        else:   # fishing
-            add('box', pick(rnd, ['#3a6a9a', '#b0402a', '#2f6a4a', '#e8d8b0']), x, -.4, z, 3, 1.4, 8, ry)
-            cx_, cz_ = at(0, 1.5); add('box', '#f2ead6', cx_, 1, cz_, 2.2, 1.6, 2.4, ry)
-
+    # boats on the water near the loop: the city's own kinds, some under way along the river (HD boats).
+    # Godot builds and animates them (data/boats.json holds each kind's hull, deckhouses and sails)
     BOATS = {'venice': ['gondola', 'gondola', 'gondola', 'vaporetto', 'motor'], 'paris': ['bateau', 'bateau', 'peniche'],
              'london': ['barge', 'tug', 'barge', 'peniche'], 'newyork': ['tug', 'tug', 'ferry', 'sail'],
-             'lisboa': ['fragata', 'fragata', 'fishing'], 'salvador': ['saveiro', 'saveiro', 'fishing'], 'rio': ['fishing', 'sail', 'saveiro', 'ferry'],
+             'lisboa': ['fragata', 'fragata', 'fishing'], 'salvador': ['saveiro', 'saveiro', 'fishing'], 'rio': ['fishing', 'sail', 'saveiro', 'fishing'],
              'manaus': ['gaiola', 'gaiola', 'fishing'], 'cairo': ['felucca']}
+    MOVING = {'vaporetto': 5, 'bateau': 4, 'peniche': 3, 'tug': 4, 'ferry': 5, 'gaiola': 3, 'motor': 7, 'gondola': 1.4}
     TY = BOATS.get(KEY, ['fishing', 'sail', 'fishing'])
-    BIG = {'ferry': 60, 'peniche': 22, 'bateau': 22, 'tug': 22, 'vaporetto': 22, 'barge': 22, 'fragata': 22, 'gaiola': 22}
     NB = 44 if KEY == 'venice' else 30
-    nbt = 0
+    boats = []
     for k in range(900):
-        if nbt >= NB: break
+        if len(boats) >= NB: break
         i = int(rnd() * NS); o = (rnd() - .5) * 700
         x, z = RX[i] + math.cos(RH[i]) * o, RZ[i] + math.sin(RH[i]) * o
         t = TY[int(rnd() * len(TY))]
-        if landS(x, z) > -BIG.get(t, 10) or abs(o) < (22 if KEY == 'venice' else 60): continue
-        ry = -RH[i] + (0 if rnd() < .5 else math.pi) + (rnd() - .5) * 1.2
-        boat(x, z, ry, t)
-        nbt += 1
+        big = 60 if t in ('ferry', 'liner') else 22 if t in ('peniche', 'bateau', 'tug', 'vaporetto', 'barge', 'fragata', 'gaiola') else 10
+        if landS(x, z) > -big or abs(o) < (22 if KEY == 'venice' else 60): continue
+        dr = 1 if rnd() < .5 else -1
+        v = MOVING.get(t)
+        ry = -RH[i] + (0 if dr > 0 else math.pi) + (0 if v else (rnd() - .5) * 1.2)
+        ci = int(rnd() * 6)
+        bt = {'t': t, 'x': round(float(x), 1), 'z': round(float(z), 1), 'ry': round(float(ry), 3), 'ci': ci}
+        if v and rnd() < .75:
+            bt['mv'] = {'s': round(i * STEP, 1), 'o': round(o, 1), 'dir': dr, 'v': round(v * (.8 + rnd() * .4), 2)}
+        boats.append(bt)
 
     # ------------------------------------------------------------ sights, captions, write out
     sights = []
@@ -1793,7 +1762,7 @@ def bake(html):
         'step': STEP, 'len': LEN, 'start': starts[0], 'starts': starts, 'fields': fields,
         'route_x': [round(float(v), 2) for v in RX], 'route_z': [round(float(v), 2) for v in RZ],
         'route_h': [round(float(v), 5) for v in RH], 'route_b': [round(float(v), 2) for v in RB],
-        'bridges': bridges, 'sights': sights, 'landmarks': landmarks,
+        'bridges': bridges, 'sights': sights, 'landmarks': landmarks, 'boats': boats,
         'ponds': PONDS_OUT,
         'sky': meta['sky'], 'fog': meta['fog'], 'fog_far': FOG_FAR.get(KEY, 4000), 'water': meta['ground'],
         'dry': DRY, 'tbase': {'grass': 'gnd_fields'}.get(TBASE.get(KEY, 'grass'), TBASE.get(KEY, 'grass')),

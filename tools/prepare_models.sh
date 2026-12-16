@@ -19,7 +19,7 @@ done
 for m in liberty ellis clinton woolworth gbr_meshy \
          eiffel notredame sacrecoeur arc parliament bigben stpauls towerbridge rialto campanile basilica \
          belem castelo lacerda fort farol teatro pyramid sphinx citadel luz martinelli palace sfrancisco \
-         haussmann lisbon_house church mosque cairo_house cristo copacabana; do
+         haussmann lisbon_house church mosque cairo_house cristo copacabana gondola_m vaporetto_m; do
   tmp="$(mktemp --suffix=.glb)"
   npx --yes @gltf-transform/cli dequantize "$HD/models/$m.glb" "$tmp" >/dev/null
   node "$NM/slim_model.mjs" "$tmp" "$OUT/$m.glb"
