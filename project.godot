@@ -7,7 +7,7 @@ config_version=5
 [application]
 
 config/name="Wings over Brasil"
-config/version="0.9.1"
+config/version="0.9.2"
 boot_splash/bg_color=Color(0, 0, 0, 1)
 boot_splash/image="res://assets/ui/pedal_power_splash.png"
 boot_splash/fullsize=true

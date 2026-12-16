@@ -416,10 +416,12 @@ func _sfx(k: String) -> void:
 ## Title, menus and results: the HD menu pool, shuffled, on a loop (it keeps playing between screens).
 const MENU_TUNES := ["valsa", "charleston", "foxtrot", "musette"]
 ## A chase flight runs to the chase tunes instead of the city's.
-const CHASE_TUNES := ["tango", "galope", "habanera"]
+const CHASE_TUNES := ["tango", "galope", "habanera", "tango2", "tango3", "galope2", "galope3", "habanera2", "habanera3"]
 var menu_on := false
 const TUNE_NAMES := {"tango": "Tango do Corvo", "galope": "Galope da Perseguição", "habanera": "Habanera Noturna",
-	"charleston": "Charleston da Libélula", "foxtrot": "Fox-trot do Hangar"}
+	"charleston": "Charleston da Libélula", "foxtrot": "Fox-trot do Hangar",
+	"tango2": "Tango del Contrabandista", "tango3": "Sombras en el Puerto", "galope2": "Galope do Corvo",
+	"galope3": "Fuga pelos Telhados", "habanera2": "Habanera de la Noche", "habanera3": "El Último Tren"}
 
 
 func _menu_music() -> void:
