@@ -391,7 +391,7 @@ def bake(html):
     pts = [(P(la, lo)[0], y, P(la, lo)[1]) for la, lo, y in D['route']]
     # the showpieces: the loop swings round the Eiffel Tower (and the pyramids), and passes close by the others
     SHOW = {'paris': [('eiffel', 'orbit', 300), ('notredame', 'pass', 160), ('sacrecoeur', 'pass', 230)],
-            'newyork': [('liberty', 'orbit', 190)], 'london': [('stpauls', 'pass', 190)],
+            'newyork': [('liberty', 'pass', 170)], 'london': [('stpauls', 'pass', 190)],
             'venice': [('campanile', 'pass', 150)], 'cairo': [('pyr', 'orbit', 430)],
             'salvador': [('lacerda', 'pass', 170)], 'lisboa': [('belem', 'pass', 160)]}.get(KEY, [])
     for fn, mode, r_ in SHOW:
