@@ -428,6 +428,13 @@ def bake(html):
         seq = [q for q in seq if math.hypot(q[0] - Lx, q[2] - Lz) > keep_r]
         pts = new + seq
         print('route: %s %s at %d m (was %d m)' % (mode, fn, r_, d))
+        if KEY == 'newyork' and fn == 'liberty':
+            # take off ~3.2 km before the statue, so the climb-out faces it and the circle comes ~1.5 min in
+            acc, k = 0.0, len(pts)
+            while k > 1 and acc < 3200:
+                k -= 1
+                acc += math.hypot(pts[k][0] - pts[k - 1][0], pts[k][2] - pts[k - 1][2])
+            pts = pts[k:] + pts[:k]
     n = len(pts)
 
     def cr_point(t):
