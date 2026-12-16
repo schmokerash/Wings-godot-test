@@ -103,6 +103,11 @@ def refine_sdf(SDF, X0, Z0, RES, osm, sub=4):
         if a['k'] in ('square', 'pier', 'park', 'garden', 'grass', 'pitch', 'playground', 'cemetery') and len(a['p']) >= 3:
             d.polygon(pix(a['p']), fill=1)
     built = foot | np.asarray(walk, bool)
+    if osm.get('city') not in OSM_LAND_ONLY:
+        # water narrower than about two terrain cells would only dig dry single-cell pits in the terrain grid;
+        # the ground map still paints it
+        wat = ndimage.binary_opening(wat, iterations=sub)
+        wide = ndimage.binary_opening(wide, iterations=sub)
     # close the calli and courtyards between the houses (about 12 m), but never across the canals
     built = ndimage.binary_closing(built, iterations=max(1, int(6 / f))) & ~wat
 

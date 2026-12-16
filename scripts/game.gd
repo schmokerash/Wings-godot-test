@@ -139,6 +139,7 @@ func _ready() -> void:
 	S = Session.new(level, {"city": level.info.city, "demo": true})
 	state = "title"
 	sc.show_screen("title")
+	_menu_music()
 	_debug_args()
 
 
@@ -412,9 +413,31 @@ func _sfx(k: String) -> void:
 		(sfx[k] as AudioStreamPlayer).play()
 
 
+## Title, menus and results: the HD menu pool, shuffled, on a loop (it keeps playing between screens).
+const MENU_TUNES := ["valsa", "charleston", "foxtrot", "musette"]
+## A chase flight runs to the chase tunes instead of the city's.
+const CHASE_TUNES := ["tango", "galope", "habanera"]
+var menu_on := false
+const TUNE_NAMES := {"tango": "Tango do Corvo", "galope": "Galope da Perseguição", "habanera": "Habanera Noturna",
+	"charleston": "Charleston da Libélula", "foxtrot": "Fox-trot do Hangar"}
+
+
+func _menu_music() -> void:
+	if not Cadence.music or (menu_on and music.playing):
+		return
+	menu_on = true
+	playlist = MENU_TUNES.duplicate()
+	playlist.shuffle()
+	track_i = 0
+	_play_track()
+
+
 func _start_music() -> void:
+	menu_on = false
 	if not Cadence.music:
 		return
+	var m: Dictionary = level.info.music
+	playlist = CHASE_TUNES.duplicate() if (S != null and S.chase != null) else [m.tune] + m.extra
 	track_i = 0
 	var extra: Array = playlist.slice(1)
 	extra.shuffle()
@@ -434,7 +457,7 @@ func _play_track() -> void:
 
 
 func _next_track() -> void:
-	if not Cadence.music or state in ["menu", "results"]:
+	if not Cadence.music:
 		return
 	track_i += 1
 	_play_track()
@@ -445,8 +468,11 @@ func _on_music_toggled(on: bool) -> void:
 	Cadence.save_settings()
 	if not on:
 		music.stop()
-	elif state in ["flying", "countdown", "finishing"]:
+		menu_on = false
+	elif state in ["flying", "countdown", "finishing", "paused"]:
 		_start_music()
+	else:
+		_menu_music()
 
 
 ## Film look over the 3D view: colour, tinted or silent, and grain (HD applyFilm).
@@ -583,7 +609,7 @@ func _to_menu() -> void:
 	if S and not S.demo:
 		S.log_flight(level.info.name)
 	state = "menu"
-	music.stop()
+	_menu_music()
 	_puffs_reset()
 	for c in ring_root.get_children():
 		c.queue_free()
@@ -660,6 +686,7 @@ func _after_finish() -> void:
 func _show_results() -> void:
 	S.log_flight(level.info.name)
 	state = "results"
+	_menu_music()
 	hud.set_flight_visible(false)
 	var res := S.res
 	var ch = S.chase
@@ -1197,7 +1224,7 @@ func _update_hud(dist: float) -> void:
 		var mult := mini(5, 1 + S.combo / 5)
 		dash.set_combo(("combo %d · ×%d" % [S.combo, mult]) if S.combo >= 3 else "")
 	var key: String = playlist[track_i % playlist.size()] if playlist.size() > 0 else ""
-	dash.set_tune(("♪ " + str(level.info.music.titles.get(key, key))) if (Cadence.music and music.playing) else "")
+	dash.set_tune(("♪ " + str(level.info.music.titles.get(key, TUNE_NAMES.get(key, key)))) if (Cadence.music and music.playing) else "")
 	# centre of the dashboard: status first, then landmarks
 	var main := ""
 	var tim := ""

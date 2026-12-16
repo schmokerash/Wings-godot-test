@@ -428,13 +428,19 @@ def bake(html):
         seq = [q for q in seq if math.hypot(q[0] - Lx, q[2] - Lz) > keep_r]
         pts = new + seq
         print('route: %s %s at %d m (was %d m)' % (mode, fn, r_, d))
-        if KEY == 'newyork' and fn == 'liberty':
-            # take off ~3.2 km before the statue, so the climb-out faces it and the circle comes ~1.5 min in
-            acc, k = 0.0, len(pts)
-            while k > 1 and acc < 3200:
-                k -= 1
-                acc += math.hypot(pts[k][0] - pts[k - 1][0], pts[k][2] - pts[k - 1][2])
-            pts = pts[k:] + pts[:k]
+    # take off a little before a showpiece, so the climb-out faces it (and a 10-minute flight sees the rest)
+    START_BEFORE = {'newyork': ('liberty', 3200), 'cairo': ('citadel', 900)}.get(KEY)
+    if START_BEFORE:
+        fn, back = START_BEFORE
+        lm = [l for l in D['lms'] if l[0] == fn][0]
+        Lx, Lz = P(lm[1], lm[2])
+        k0 = min(range(len(pts)), key=lambda i: math.hypot(pts[i][0] - Lx, pts[i][2] - Lz))
+        pts = pts[k0:] + pts[:k0]
+        acc, k = 0.0, len(pts)
+        while k > 1 and acc < back:
+            k -= 1
+            acc += math.hypot(pts[k][0] - pts[k - 1][0], pts[k][2] - pts[k - 1][2])
+        pts = pts[k:] + pts[:k]
     n = len(pts)
 
     def cr_point(t):
@@ -1635,6 +1641,10 @@ def bake(html):
 
     # ------------------------------------------------------------ sights, captions, write out
     sights = []
+    if KEY == 'cairo':      # the Pyramids postcard rides on the first good view of the three
+        D['sights'] = D['sights'] + [[*[(l[1], l[2]) for l in D['lms'] if l[0] == 'pyr'][2], 'Pirâmides de Gizé', 'the last wonder of the ancient world']]
+        # the greetings card (feluccas on the Nile) where the loop crosses the river north of Gezira
+        D['sights'] = D['sights'] + [[LAT0 - 2650 / KZ, LON0 + 150 / KX, 'Saudações de Cairo', 'feluccas on the Nile']]
     for la, lo, name, sub in D['sights']:
         bi, _ = nearestI(*P(la, lo))
         sights.append({'s': bi * STEP, 'name': name, 'sub': sub})
