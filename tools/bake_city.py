@@ -846,6 +846,28 @@ def bake(html):
             return lerp(bh, h0, smooth(48, 140, bd))
         FLAT[0] = flat
 
+    # level ground under wide landmarks that stand on slopes (Lisbon's castle on its hill): a plateau at the
+    # model's base, eased back into the hillside, so the walls meet the ground all round
+    PLATS = []
+    for L_ in landmarks:
+        fw = L_.get('fx') or L_.get('fxz') or 0
+        if fw < 60 or L_['model'] in ('pyramid',): continue
+        r_ = fw * .56
+        hs = [terrainH(L_['x'] + math.cos(a) * r_ * k, L_['z'] + math.sin(a) * r_ * k) for a in np.linspace(0, 6.28, 16) for k in (.5, 1)]
+        if max(hs) - min(hs) > 3 and min(hs) > 1:          # never over water (riverside palaces, bridges)
+            PLATS.append((L_['x'], L_['z'], r_, L_['y']))
+            print('plateau under %s (ground %.0f-%.0f m, base %.0f m)' % (L_['model'], min(hs), max(hs), L_['y']))
+    if PLATS:
+        _flat0 = FLAT[0]
+
+        def flat2(x, z, h0):
+            h = _flat0(x, z, h0) if _flat0 else h0
+            for a, c_, r_, y_ in PLATS:
+                d = math.hypot(x - a, z - c_)
+                if d < r_ + 60: h = lerp(y_, h, smooth(r_, r_ + 60, d))
+            return h
+        FLAT[0] = flat2
+
     # ------------------------------------------------------------ terrain mesh grid (baked for the phone)
     if NY:
         MSX, MSZ = 400, 480

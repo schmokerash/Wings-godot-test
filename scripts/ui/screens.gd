@@ -784,15 +784,20 @@ func _build_cutscene() -> void:
 	cs_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cs_text.custom_minimum_size = Vector2(560, 72)
 	tv.add_child(cs_text)
+	# Skip sits small on the left, away from the thumb; Next (the old Skip's place) moves the story on a line
 	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 14)
 	v.add_child(foot)
-	var hint := WOB.label("tap · space · enter ▸", "type", 11, Color(WOB.CREAM, 0.85))
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(hint)
 	foot.add_child(WOB.btn("Skip ▸▸", func():
 		var f := cs_done
 		cs_lines = []
-		f.call(), false, 11))
+		f.call(), false, 10))
+	var hint := WOB.label("tap · space · enter", "type", 11, Color(WOB.CREAM, 0.6))
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(hint)
+	foot.add_child(WOB.btn("Next ▸", func(): cs_next(), true, 12))
 
 
 ## Show lines of dialogue ([who, text, expression]) over a dark screen, then call done.
