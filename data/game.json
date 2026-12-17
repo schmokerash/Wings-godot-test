@@ -263,6 +263,14 @@
    "title": "Pistas no Tejo",
    "en": "Clues on the Tagus",
    "obj": "Follow the gold marker buoys up the Tagus and find O Corvo's boat.",
+   "marker": "buoy",
+   "prop": {
+    "kind": "launch",
+    "x": -5225,
+    "z": 1535,
+    "ry": 0.9,
+    "label": "O CORVO'S LAUNCH!"
+   },
    "news": [
     "BRAZILIAN AVIATOR LANDS IN LISBOA",
     "The hunt for the masked thief crosses the ocean"
@@ -319,6 +327,7 @@
    "title": "Os Telhados de Paris",
    "en": "The Rooftops of Paris",
    "obj": "Fly through the balloon markers so Lulu can photograph every rooftop.",
+   "marker": "balloon",
    "news": [
     "PEDAL PLANE CIRCLES PARIS",
     "Parisians crane their necks as the Libélula sweeps the rooftops"
@@ -409,6 +418,7 @@
    "title": "Nevoeiro no Tâmisa",
    "en": "Fog on the Thames",
    "obj": "Follow the beacon lamps through the fog to the Thames airfield.",
+   "marker": "lamp",
    "news": [
     "BRAZILIAN FLYER THREADS TOWER BRIDGE",
     "Pedal plane appears out of the fog, then vanishes again"

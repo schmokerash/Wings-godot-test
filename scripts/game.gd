@@ -20,6 +20,7 @@ var corvo: Node3D
 var camera: Camera3D
 var hud: Hud
 var ring_root: Node3D
+var story_props: StoryProps
 var ring_mesh: TorusMesh
 var ring_mat: StandardMaterial3D
 var ring_miss_mat: StandardMaterial3D
@@ -73,6 +74,10 @@ func _ready() -> void:
 
 	ring_root = Node3D.new()
 	add_child(ring_root)
+	story_props = StoryProps.new()
+	add_child(story_props)
+	story_props.spotted.connect(_on_story_spotted)
+	story_props.marker_hit.connect(_on_story_marker_hit)
 	ring_mesh = TorusMesh.new()
 	ring_mesh.inner_radius = RING_R - 0.5
 	ring_mesh.outer_radius = RING_R + 0.5
@@ -566,6 +571,7 @@ func prepare_flight(def: Dictionary, skip_cutscene := true) -> void:
 	_puffs_reset()
 	_set_look(def.get("sky", "day"), false)
 	S = Session.new(level, def)
+	story_props.setup(level, S, _place)
 	rpm = Cadence.input_rpm()
 	hud.set_flight_visible(false)
 	state = "cutscene"
@@ -615,6 +621,7 @@ func _to_menu() -> void:
 	_puffs_reset()
 	for c in ring_root.get_children():
 		c.queue_free()
+	story_props.clear()
 	corvo.visible = false
 	hud.set_flight_visible(false)
 	S = Session.new(level, {"city": level.info.city, "demo": true})
@@ -843,6 +850,7 @@ func _process(dt: float) -> void:
 	if not S.demo:
 		_update_rings(dist, dt)
 		_update_cards(dist, dt, now)
+		story_props.update(dist, dt, now)
 
 	# the plane
 	var grounded: bool = on_strip or (S.landing and S.land_t > 3.5)
@@ -1002,6 +1010,18 @@ func _judge_rings(dist: float) -> void:
 				(r.mesh as MeshInstance3D).material_override = ring_miss_mat
 			_sfx("miss")
 			hud.pop("▲ faster" if S.alt < Session.alt_from_rpm(r.rpm) else "▼ easier", "small bad")
+
+
+## A story chapter's clue comes into view (O Corvo's launch by Belém).
+func _on_story_spotted(text: String) -> void:
+	hud.pop(text)
+	_sfx("bell")
+
+
+## Lulu's camera clicks as you thread each Paris balloon ring.
+func _on_story_marker_hit(kind: String) -> void:
+	if kind == "balloon":
+		_sfx("click")
 
 
 func _update_cards(dist: float, dt: float, now: float) -> void:
