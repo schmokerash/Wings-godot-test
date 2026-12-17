@@ -646,7 +646,19 @@ func _build_boats() -> void:
 	pmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1, 1)
+	# keep hulls apart: the bake scatters them without a spacing check
+	var kept: Array = []
 	for o in list:
+		var Lo: float = BOAT_LEN.get(String(o.t), 10.0)
+		var ok := true
+		for q in kept:
+			var Lq: float = BOAT_LEN.get(String(q.t), 10.0)
+			if Vector2(float(o.x) - float(q.x), float(o.z) - float(q.z)).length() < (Lo + Lq) * 0.5 + 12.0:
+				ok = false
+				break
+		if ok:
+			kept.append(o)
+	for o in kept:
 		var t: String = o.t
 		var node := Node3D.new()
 		node.position = Vector3(o.x, 0, o.z)
@@ -683,13 +695,16 @@ func _build_boats() -> void:
 				_boat_lights.append(li)
 		var L: float = BOAT_LEN.get(t, 10.0)
 		var mv = o.get("mv", null)
+		var wake: MeshInstance3D = null
 		if mv != null and t != "gondola":
-			var w := MeshInstance3D.new()
-			w.mesh = _wake_mesh(L)
-			w.material_override = wmat
-			w.position.y = 0.08
-			w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(w)
+			# the wake lies flat on the water, apart from the hull's bob and roll
+			wake = MeshInstance3D.new()
+			wake.mesh = _wake_mesh(L)
+			wake.material_override = wmat
+			wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			wake.position = Vector3(o.x, 0.12, o.z)
+			wake.rotation.y = o.ry
+			add_child(wake)
 		var puffs := []
 		if _boat_data.has(t):
 			for f in _boat_data[t][0].f:
@@ -704,7 +719,8 @@ func _build_boats() -> void:
 					puffs.append(sp)
 		var amp := 0.12 if t in ["liner", "ferry"] else (0.08 if t == "gondola" else 0.22)
 		boats.append({"node": node, "mv": (mv.duplicate() if mv != null else null), "ph": absf(sin(float(o.x) * .37 + float(o.z) * .11)) * 6.3,
-			"amp": amp, "len": L, "stop": false, "puffs": puffs})
+			"amp": amp, "len": L, "stop": false, "puffs": puffs, "wake": wake, "r": float(o.ry), "x": float(o.x), "z": float(o.z),
+			"spd": 0.0, "stuck": 0.0})
 
 
 func _add_gondolier(node: Node3D, mat: Material) -> void:
@@ -733,7 +749,13 @@ func _add_gondolier(node: Node3D, mat: Material) -> void:
 	node.add_child(hat)
 
 
-## Bob and roll everyone; boats under way follow the loop's river line and stop short of the bank (HD boatTick).
+## Bob and roll everyone. Boats under way steer along the water itself: probes ahead and to each side
+## turn them away from the banks, they keep to the right of boats coming the other way, and they come
+## about when the channel ends. A stopped boat lowers its wake.
+func _water(x: float, z: float) -> bool:
+	return ground(x, z) < -1.5
+
+
 func _process(dt: float) -> void:
 	if boats.is_empty():
 		return
@@ -744,28 +766,74 @@ func _process(dt: float) -> void:
 		var n: Node3D = u.node
 		var mv = u.mv
 		if mv != null and not u.stop:
-			var sp: float = float(mv.v) * dt
-			mv.s = float(mv.s) + sp * float(mv.dir)
-			var p := path_at(mv.s)
-			var x := p.x + cos(p.z) * float(mv.o)
-			var z := p.y + sin(p.z) * float(mv.o)
-			var ahead: float = float(mv.dir) * float(u.len) * 0.7
-			if ground(x + sin(p.z) * ahead, z - cos(p.z) * ahead) > -1.5:
-				mv.s = float(mv.s) - sp * float(mv.dir)
-				u.stop = true
+			var L: float = u.len
+			var r: float = u.r
+			var fwd := Vector2(-sin(r), -cos(r))
+			var look := L * 0.9 + 8.0
+			var side := maxf(L * 0.6, 8.0)
+			var px: float = u.x
+			var pz: float = u.z
+			var aF := _water(px + fwd.x * look, pz + fwd.y * look)
+			var lv := Vector2(-sin(r + 0.5), -cos(r + 0.5)) * side
+			var rv := Vector2(-sin(r - 0.5), -cos(r - 0.5)) * side
+			var aL := _water(px + fwd.x * L * 0.5 + lv.x, pz + fwd.y * L * 0.5 + lv.y)
+			var aR := _water(px + fwd.x * L * 0.5 + rv.x, pz + fwd.y * L * 0.5 + rv.y)
+			var turn := 0.0
+			if not aL and aR:
+				turn = -1.0
+			elif aL and not aR:
+				turn = 1.0
+			if not aF:
+				turn = (turn if turn != 0.0 else (1.0 if aL else -1.0)) * 2.5
+			# keep clear of other hulls: slow down and pass to the right
+			var want := float(mv.v)
+			for w in boats:
+				if is_same(w, u):
+					continue
+				var d := Vector2(float(w.x) - px, float(w.z) - pz)
+				var gap := (L + float(w.len)) * 0.5 + 10.0
+				if d.length() < gap * 1.6 and d.dot(fwd) > 0.0:
+					want *= 0.3
+					if turn == 0.0:
+						turn = -1.0
+			var blocked := not aF and not aL and not aR
+			if blocked:
+				u.stuck = float(u.stuck) + dt
+				want = 0.0
+				r += PI * dt * 0.5     # come about slowly
+				if float(u.stuck) > 6.0:
+					u.stop = true       # boxed in: tie up here
 			else:
-				n.position.x = x
-				n.position.z = z
-				n.rotation.y = -p.z + (0.0 if float(mv.dir) > 0 else PI)
+				u.stuck = 0.0
+				r += turn * 0.35 * dt
+			u.spd = move_toward(float(u.spd), want, dt * 0.8)
+			u.r = r
+			fwd = Vector2(-sin(r), -cos(r))
+			var nx := px + fwd.x * float(u.spd) * dt
+			var nz := pz + fwd.y * float(u.spd) * dt
+			if _water(nx, nz):
+				u.x = nx
+				u.z = nz
+			n.position.x = u.x
+			n.position.z = u.z
+			n.rotation.y = r
+		var wk: MeshInstance3D = u.wake
+		if wk:
+			var moving: bool = not u.stop and float(u.spd) > 0.6
+			wk.visible = moving
+			if moving:
+				wk.position = Vector3(n.position.x, 0.12, n.position.z)
+				wk.rotation.y = n.rotation.y
 		var ph: float = u.ph
 		var amp: float = u.amp
 		n.position.y = sin(t * 1.3 + ph) * amp * st
 		n.rotation.z = sin(t * .9 + ph * 1.7) * .035 * st * (1.0 if amp > .1 else .4)
 		n.rotation.x = sin(t * 1.1 + ph) * .02 * st
+		var under_way: bool = mv != null and not u.stop and float(u.spd) > 0.6
 		for spr in u.puffs:
 			var f: Vector3 = spr.get_meta("f")
 			var a := fposmod(t * .32 + float(spr.get_meta("k")) / 5.0 + ph, 1.0)
-			spr.position = Vector3(f.x, f.y + a * 9.0, f.z + a * (3.0 if (u.stop or mv == null) else 12.0))
+			spr.position = Vector3(f.x, f.y + a * 9.0, f.z + a * (12.0 if under_way else 3.0))
 			var sc := 1.5 + a * 7.0
 			spr.scale = Vector3(sc, sc, 1)
 			(spr.material_override as StandardMaterial3D).albedo_color.a = (1.0 - a) * .45
