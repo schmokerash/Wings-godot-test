@@ -249,7 +249,7 @@
     ],
     [
      "bento",
-     "Old friend…? Pack the Libélula in a crate. We're crossing the Atlantic."
+     "Old friend…? Whoever he is, he knows this workshop. Pack the Libélula in a crate. We sail for Lisboa."
     ]
    ],
    "sky": "dusk"
@@ -290,7 +290,7 @@
     ],
     [
      "you",
-     "Rings for the buoys, eyes on the boats. Got it."
+     "Follow the gold buoys, eyes on the boats. Easy enough!"
     ]
    ],
    "after": [
@@ -314,7 +314,7 @@
     ],
     [
      "you",
-     "Next stop, Paris."
+     "Paris, then. I hope our crow likes being followed."
     ]
    ]
   },
@@ -399,12 +399,12 @@
     ],
     [
      "bento",
-     "Those notes… that's not my handwriting. Somebody has been changing my wing.",
+     "Those notes… somebody has been changing my wing. And I recognise that handwriting. But it cannot be.",
      "2"
     ],
     [
      "lulu",
-     "And here: \"Show the buyers in London.\" He's selling them!",
+     "And here: \"Show the buyers in London.\" Buyers? He's selling them! London, then.",
      "2"
     ]
    ]
@@ -438,7 +438,7 @@
     ],
     [
      "you",
-     "Fog, river, beacons. Understood."
+     "Fog, river, beacons. Understood. I'll try not to make the papers for the wrong reasons."
     ]
    ],
    "after": [
@@ -449,12 +449,17 @@
     ],
     [
      "prof",
-     "TELEGRAM — CROW BADGE FOUND IN MY REGISTRY OF AVIATION COMPANIES. VALE & BENTO AERO COMPANY. RIO DE JANEIRO, 1909. — A.G.",
+     "TELEGRAM — CROW BADGE FOUND IN MY REGISTRY OF AVIATION COMPANIES. VALE & BENTO AERO COMPANY. RIO DE JANEIRO, 1909.",
+     "2"
+    ],
+    [
+     "prof",
+     "…ALSO A PHOTOGRAPH IN THE REGISTRY. TWO INVENTORS STANDING BENEATH THE CROW BADGE. — A.G.",
      "2"
     ],
     [
      "you",
-     "Vale & Bento? Capitão, you had a partner?"
+     "Vale & Bento? You never mentioned a partner, Capitão."
     ],
     [
      "bento",
@@ -463,7 +468,7 @@
     ],
     [
      "lulu",
-     "And the buyers' meeting has moved. Venice — during Carnival."
+     "And the supposed buyers' meeting has moved. Venice — during Carnival."
     ]
    ],
    "sky": "storm"
@@ -504,11 +509,11 @@
     ],
     [
      "bento",
-     "Waxed into curls… Augusto wore it exactly that way in 1909. I knew it in my bones."
+     "Waxed into curls… Augusto wore it exactly that way in 1909. But a moustache is not proof. I won't believe it until I see his face."
     ],
     [
      "lulu",
-     "The buyers never showed. Word is, they want to see the wing fly first — at the Nile air show in Cairo."
+     "The buyers never showed. Word is, they want to see the wing fly first — at the flying exhibition in Cairo."
     ]
    ]
   },
@@ -520,15 +525,15 @@
    "mins": 8,
    "title": "Ventos do Deserto",
    "en": "Desert Winds",
-   "obj": "Ride the thermal rings up over the desert to the Nile air show.",
+   "obj": "Ride the thermal rings up over the desert to the flying exhibition on the Nile.",
    "news": [
     "PEDAL PLANE CLIMBS THE DESERT SKY",
-    "Brazilian aviator rides the thermals to the Nile air show"
+    "Brazilian aviator rides the thermals to the Nile flying exhibition"
    ],
    "lines": [
     [
      "bento",
-     "The desert throws up hot air strong enough to lift a motor car. Augusto has entered the Nile air show, and we must get there fast."
+     "The desert throws up hot air strong enough to lift a motor car. Augusto has entered the flying exhibition on the Nile, and we must get there fast."
     ],
     [
      "bento",
@@ -542,11 +547,11 @@
    "after": [
     [
      "lulu",
-     "There he is, at the air show field — with the Libélula II's new wing on his glider!"
+     "There he is, at the exhibition field — with the Libélula II's new wing on his glider!"
     ],
     [
      "bento",
-     "My wing… our wing. Go!",
+     "That curved wing… Augusto's design. I told him it would never hold. Go!",
      "2"
     ]
    ]
@@ -592,7 +597,7 @@
     ],
     [
      "lulu",
-     "He's booked on a liner to New York. The buyers are waiting there."
+     "He's booked on a liner to New York. Another meeting with buyers, apparently. I'm beginning to doubt they exist."
     ]
    ]
   },
@@ -646,21 +651,25 @@
     ],
     [
      "vale",
-     "I sold nothing. There were no buyers — only a story for the papers. I wanted to finish the wing we started in 1909 and fly it home to Rio myself.",
+     "I sold nothing. There were no buyers — only a story for the papers. You called our ocean wing too dangerous, Bento.",
      "2"
     ],
     [
+     "vale",
+     "I wanted to finish the wing we started in 1909 and fly it home to Rio myself."
+    ],
+    [
      "bento",
-     "You could have asked, Augusto."
+     "Perhaps I should have trusted you more. I was afraid the wing would fail, and I let that fear end our partnership."
     ],
     [
      "vale",
-     "You'd have said no. You always said no.",
+     "And I should have knocked on your door, not broken it. I thought you would say no again.",
      "2"
     ],
     [
      "lulu",
-     "Then fly it home together. My readers would adore that.",
+     "Then settle it in the air. Fly home together. I'll handle the headline — my readers will adore it.",
      "2"
     ]
    ],
@@ -696,14 +705,14 @@
     ],
     [
      "you",
-     "Then let's bring the Libélula home.",
+     "Let's bring the Libélula home. Try to keep up with me.",
      "2"
     ]
    ],
    "after": [
     [
      "bento",
-     "Welcome home, Augusto."
+     "Welcome home, Augusto. We still have an ocean wing to finish."
     ],
     [
      "vale",
