@@ -3,7 +3,7 @@ extends Node3D
 ## Night and storm effects from the HD game: searchlights sweeping from the ground near the loop,
 ## rain streaking past the camera, lightning flashes with thunder.
 
-signal thunder
+signal thunder(dist: float)
 
 const RAIN_N := 900
 
@@ -19,7 +19,18 @@ var flash_layer: CanvasLayer
 var base_ambient := 0.6
 var lt_t := 9.0
 var flash_t := 0.0
+var flash_k := 1.0
 var _rng := RandomNumberGenerator.new()
+# storm sound: thunder takes by distance (tools/make_storm.py), two voices so rolls can overlap,
+# and a rain loop that fades in while a storm flight is running
+const THUNDER := {"near": ["thunder_near1", "thunder_near2"], "mid": ["thunder_mid1", "thunder_mid2"],
+	"far": ["thunder_far1", "thunder_far2"]}
+const THUNDER_DB := {"near": -3.0, "mid": -7.0, "far": -11.0}
+const RAIN_DB := -17.0
+var _thunder_streams := {}
+var _thunder_voices: Array = []
+var _rain_player: AudioStreamPlayer
+var _rain_keep := 0.0
 
 
 func _init(lv: Level) -> void:
@@ -47,6 +58,20 @@ func _ready() -> void:
 	rain.extra_cull_margin = 500.0
 	rain.visible = false
 	add_child(rain)
+	for k in THUNDER:
+		_thunder_streams[k] = THUNDER[k].map(func(n): return load("res://assets/sfx/%s.wav" % n))
+	for i in 2:
+		var v := AudioStreamPlayer.new()
+		add_child(v)
+		_thunder_voices.append(v)
+	var rs := load("res://assets/sfx/rain.wav") as AudioStreamWAV
+	rs.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	rs.loop_begin = 0
+	rs.loop_end = int(rs.get_length() * rs.mix_rate)
+	_rain_player = AudioStreamPlayer.new()
+	_rain_player.stream = rs
+	_rain_player.volume_db = -60.0
+	add_child(_rain_player)
 	rain_off.resize(RAIN_N)
 	for i in RAIN_N:
 		rain_off[i] = Vector3((_rng.randf() - 0.5) * 140.0, -25.0 + _rng.randf() * 70.0, -130.0 + _rng.randf() * 145.0)
@@ -165,16 +190,51 @@ func _update_storm(dt: float, active: bool) -> void:
 			flash.color.a = 0.0
 			level.env.ambient_light_energy = base_ambient
 		return
+	_rain_keep = 0.4
 	lt_t -= dt
 	if lt_t <= 0:
 		lt_t = 7.0 + _rng.randf() * 13.0
 		flash_t = 0.4
-		get_tree().create_timer(0.5 + _rng.randf() * 1.5).timeout.connect(func(): thunder.emit())
+		# 0 = overhead, 1 = far off: nearer strikes flash brighter and their thunder arrives sooner
+		var d := _rng.randf()
+		flash_k = lerpf(1.0, 0.45, d)
+		get_tree().create_timer(0.15 + d * 3.0).timeout.connect(func(): _play_thunder(d))
 	if flash_t > 0:
 		flash_t -= dt
-		var k := 1.0 if (flash_t > 0.3 or (flash_t < 0.18 and flash_t > 0.1)) else 0.0
+		var k := flash_k if (flash_t > 0.3 or (flash_t < 0.18 and flash_t > 0.1)) else 0.0
 		level.env.ambient_light_energy = base_ambient + k * 1.6
 		flash.color.a = k * 0.28
 		if flash_t <= 0:
 			level.env.ambient_light_energy = base_ambient
 			flash.color.a = 0.0
+
+
+func _play_thunder(d: float) -> void:
+	thunder.emit(d)
+	if not Cadence.sound:
+		return
+	var key := "near" if d < 0.3 else ("mid" if d < 0.7 else "far")
+	var takes: Array = _thunder_streams[key]
+	var v: AudioStreamPlayer = _thunder_voices[0]
+	for p in _thunder_voices:
+		if not p.playing:
+			v = p
+			break
+	v.stream = takes[_rng.randi() % takes.size()]
+	v.pitch_scale = _rng.randf_range(0.9, 1.08)
+	v.volume_db = THUNDER_DB[key] + _rng.randf_range(-1.5, 1.0)
+	v.play()
+
+
+## The rain loop follows the storm: in while a storm flight runs, out when it ends or sound is off.
+func _process(dt: float) -> void:
+	if _rain_player == null:
+		return
+	_rain_keep -= dt
+	var want := _rain_keep > 0.0 and Cadence.sound
+	if want and not _rain_player.playing:
+		_rain_player.volume_db = -60.0
+		_rain_player.play()
+	_rain_player.volume_db = move_toward(_rain_player.volume_db, RAIN_DB if want else -60.0, dt * 25.0)
+	if not want and _rain_player.playing and _rain_player.volume_db <= -59.0:
+		_rain_player.stop()

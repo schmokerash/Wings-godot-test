@@ -113,7 +113,6 @@ func _ready() -> void:
 
 	weather = Weather.new(level)
 	add_child(weather)
-	weather.thunder.connect(func(): _sfx("thunder"))
 	var fl := CanvasLayer.new()
 	fl.layer = 5
 	add_child(fl)
@@ -406,7 +405,7 @@ func _make_audio() -> void:
 	engine.volume_db = -60.0
 	add_child(engine)
 	engine.play()
-	for k in ["ring", "perfect", "miss", "beep", "go", "whistle", "bell", "click", "card", "fanfare", "gust", "thunder"]:
+	for k in ["ring", "perfect", "miss", "beep", "go", "whistle", "bell", "click", "card", "fanfare", "gust"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://assets/sfx/%s.wav" % k)
 		add_child(p)

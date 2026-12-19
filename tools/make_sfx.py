@@ -99,11 +99,7 @@ write('flap', fx((2100, .012, 'square', .012)))
 # gust: bandpassed noise sweeping 300 -> 900 Hz, swell to .12 at .5 s, gone by 2 s
 g = noise(np.zeros(1), 2.0, 300, 900, 'band', lambda t: np.interp(t, [0, .5, 2.0], [0, .12, 0]), 3)
 write('gust', g)
-# thunder: lowpassed (140 Hz) noise, crack then a second roll
-th = noise(np.zeros(1), 3.0, 140, 140, 'low',
-           lambda t: np.where(t < .08, .5 * t / .08, np.where(t < .6, .5 * (.12 / .5) ** ((t - .08) / .52),
-                              np.where(t < .9, np.interp(t, [.6, .9], [.12, .25]), .25 * (.001 / .25) ** ((t - .9) / 1.9)))), 5)
-write('thunder', th * 3.0)
+# thunder and rain: see tools/make_storm.py
 
 # engine: the HD engine voice (sawtooth + quarter-level square an octave down, 4-Q lowpass),
 # rendered as a 1 s loop at 60 rpm; the game pitches it by (34 + rpm * .65) / 73
