@@ -113,6 +113,10 @@ func _init(level: Level, d: Dictionary) -> void:
 	d0 = float(level.info.start)
 	alt = g_alt0
 	var mins: float = d.get("mins", 6)
+	# a story or campaign mission can name where on the loop it should finish (Belém, the Nile...);
+	# it then starts that far back for whatever mission length the rider picked
+	if d.has("end_at") and mode != "hiit":
+		d0 = fposmod(float(d.end_at) - mins * 60.0 * SPEED, level.length)
 	if mode != "hiit":
 		mins = level.flight_minutes(mins, d0)
 	var rnd := RandomNumberGenerator.new()
@@ -350,7 +354,10 @@ func _make_cards(level: Level) -> void:
 		var ct := maxf(14.0, fr[j] * dur)
 		for sg in level.sights:
 			var a := _norm(sg.name)
-			var tt: float = (float(sg.s) - d0) / SPEED
+			var rel := float(sg.s) - d0
+			if rel < 0.0 and d0 != float(level.info.start):
+				rel += level.length      # a mission that starts late in the loop meets these after the wrap
+			var tt: float = rel / SPEED
 			if (a == b or a.contains(b) or b.contains(a)) and tt > 12 and tt < dur - 14:
 				ct = tt - 0.6
 				break

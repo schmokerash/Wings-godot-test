@@ -150,7 +150,7 @@
    "mins": 8,
    "title": "Cidade Alta, Cidade Baixa",
    "en": "Upper City, Lower City",
-   "obj": "Swap between the upper city and the lower city as the rings change height.",
+   "obj": "Fly low by the sea to the Farol da Barra, then climb over the upper city as the rings change height.",
    "lines": [
     [
      "lulu",
@@ -158,7 +158,7 @@
     ],
     [
      "bento",
-     "And the rings will swap between them. Up with the churches, down with the fishing boats."
+     "We take off below the Elevador Lacerda, sweep round the Farol da Barra, then climb over the upper city. Down with the fishing boats, up with the churches."
     ],
     [
      "you",
@@ -177,7 +177,7 @@
    "mins": 12,
    "title": "O Encontro das Águas",
    "en": "Meeting of the Waters",
-   "obj": "Follow the river all the way to the Teatro Amazonas.",
+   "obj": "Follow the river from the Teatro Amazonas out to the Meeting of the Waters.",
    "lines": [
     [
      "lulu",
@@ -185,7 +185,7 @@
     ],
     [
      "bento",
-     "Follow the river all the way to the Teatro Amazonas. The longest flight yet."
+     "Follow the river from the Teatro Amazonas out to the Meeting of the Waters. The longest flight yet."
     ],
     [
      "lulu",
@@ -195,7 +195,8 @@
      "you",
      "Then hold the presses, Dona Lulu."
     ]
-   ]
+   ],
+   "end_at": 17200
   }
  ],
  "story": [
@@ -262,7 +263,7 @@
    "mins": 6,
    "title": "Pistas no Tejo",
    "en": "Clues on the Tagus",
-   "obj": "Follow the gold marker buoys up the Tagus and find O Corvo's boat.",
+   "obj": "Follow the gold marker buoys down the Tagus and find O Corvo's boat.",
    "marker": "buoy",
    "prop": {
     "kind": "launch",
@@ -278,7 +279,7 @@
    "lines": [
     [
      "lulu",
-     "Lisboa! My cousin Inês says the man in the black coat didn't stay in town. He hired a river launch at dawn and went up the Tagus."
+     "Lisboa! My cousin Inês says the man in the black coat didn't stay in town. He hired a river launch at dawn and went down the Tagus, toward the sea."
     ],
     [
      "prof",
@@ -316,7 +317,8 @@
      "you",
      "Paris, then. I hope our crow likes being followed."
     ]
-   ]
+   ],
+   "end_at": 19400
   },
   {
    "id": "s3",
@@ -347,7 +349,7 @@
     ],
     [
      "you",
-     "Over the Seine and up the hill. Keep that camera ready, Lulu."
+     "Down from the hill and over the Seine. Keep that camera ready, Lulu."
     ]
    ],
    "after": [
@@ -562,9 +564,9 @@
    "city": "cairo",
    "mode": "chase",
    "mins": 7,
-   "title": "Ao Longo do Nilo",
-   "en": "Along the Nile",
-   "obj": "Stay on O Corvo's tail down the Nile until he drops the plans.",
+   "title": "Rumo ao Nilo",
+   "en": "Down to the Nile",
+   "obj": "Stay on O Corvo's tail from the pyramids to the Nile until he drops the plans.",
    "news": [
     "STOLEN PLANS RECOVERED ON THE NILE!",
     "Half the blueprints found aboard a felucca"
@@ -577,7 +579,7 @@
     ],
     [
      "bento",
-     "Stay on him all the way down the Nile. Don't let the pyramids distract you."
+     "Stay on him all the way to the Nile. Don't let the pyramids distract you."
     ],
     [
      "you",
@@ -599,7 +601,8 @@
      "lulu",
      "He's booked on a liner to New York. Another meeting with buyers, apparently. I'm beginning to doubt they exist."
     ]
-   ]
+   ],
+   "end_at": 33500
   },
   {
    "id": "s9",
