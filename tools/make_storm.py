@@ -69,15 +69,16 @@ def thunder(seed, dur, crack, top_hz, rolls, decay):
     out += (body / np.abs(body).max() + 0.35 * mid / np.abs(mid).max()) * env
 
     if crack > 0:
-        # the crack: a ripping burst of short broadband snaps in the first 0.4 s
+        # the crack: one sharp tearing burst (two or three overlapping, softly started) rather than
+        # many tiny snaps, which read as static; kept below 2.5 kHz so it sounds like a boom, not a hiss
         c = np.zeros(n)
-        for _ in range(14):
-            s = int(rng.uniform(0.0, 0.38) * SR)
-            ln = int(rng.uniform(0.01, 0.05) * SR)
-            snap = rng.normal(0, 1, ln) * np.exp(-np.arange(ln) / (ln / 4))
-            c[s:s + ln] += snap * rng.uniform(0.4, 1.0)
-        c = band(c, 300, 5000)
-        c *= np.exp(-t / 0.35)
+        for k in range(3):
+            s = int((0.0 if k == 0 else rng.uniform(0.04, 0.16)) * SR)
+            ln = int(rng.uniform(0.18, 0.35) * SR)
+            tt = np.arange(ln) / SR
+            burst = rng.normal(0, 1, ln) * np.clip(tt / 0.006, 0, 1) * np.exp(-tt / rng.uniform(0.05, 0.09))
+            c[s:s + ln] += burst * (1.0 if k == 0 else rng.uniform(0.35, 0.6))
+        c = band(c, 120, 2500)
         out += crack * c / (np.abs(c).max() or 1.0)
 
     # soft start and a clean tail
